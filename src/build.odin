@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 import "core:os"
 
+import "backends/c99"
 import "frontend/analysis"
 import "frontend/diagnostics"
 import "frontend/lowering"
@@ -36,9 +37,14 @@ build :: proc(entry_point: string, backend_id: string = "c99") {
 	for func in mod.functions {
 		stdout := os.to_writer(os.stdout)
 		fmt.println()
-		fmt.printfln("; === func %s ===", func.name)
+		fmt.printfln("; === fn%d (%s) ===", func.id, func.name)
 		for block in func.blocks {
 			mir.dump_block(stdout, block)
 		}
 	}
+
+	backend, err := c99.create(entry_point, "-")
+	assert(err == nil)
+	err = c99.output(backend, &mod)
+	assert(err == nil)
 }
