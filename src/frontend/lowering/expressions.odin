@@ -100,7 +100,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		for src_arg, i in node.args {
 			args[i] = _lower_expression(fb, src_arg)
 		}
-		dest: mir.Writable = _new_tmp(fb, node.type) if node.type != nil else mir.Discard{}
+		dest: mir.Writable = _new_tmp(fb, node.type) if node.type != nil else nil
 		_append_ops(fb, mir.Call{dest, node.func.id, args})
 		if tmp, ok := dest.(mir.New_Temp); ok {
 			return mir.Temp{id = tmp.id}

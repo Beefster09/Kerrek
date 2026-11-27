@@ -21,7 +21,7 @@ Operand :: union {
 	Dereferenced,
 }
 Writable :: union {
-	Discard,
+	// nil means discard
 	New_Temp,
 	Local_Var,
 	Global_Var,
@@ -86,5 +86,6 @@ Constant :: union {
 }
 
 Dereferenced :: struct {
-	base: Primitive_Operand,
+	base:  Primitive_Operand,
+	times: int,
 }

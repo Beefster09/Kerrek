@@ -11,11 +11,34 @@ _write_functions :: proc(b: ^Backend, module: ^mir.Module) {
 		_write_func_signature(b, &func)
 		io.write_string(b.w, ";\n")
 	}
+	io.write_string(b.w, "\n")
 	for &func in module.functions {
 		_define_func(b, &func)
 	}
 }
-_define_func :: proc(b: ^Backend, func: ^mir.Function) {}
+
+_define_func :: proc(b: ^Backend, func: ^mir.Function) {
+	_write_func_signature(b, func)
+	io.write_string(b.w, " {\n")
+
+	for var in func.locals {
+		io.write_string(b.w, "\t")
+		_declare(b.w, var.type, fmt.tprintf("l%d", var.id))
+		io.write_string(b.w, ";\n")
+	}
+
+	for block in func.blocks {
+		fmt.wprintf(b.w, "b%d:\n", block.id)
+
+		for op in block.ops {
+			_translate_instruction(b, op)
+		}
+
+		_translate_terminator(b, block.end)
+	}
+
+	io.write_string(b.w, "}\n\n")
+}
 
 _write_func_signature :: proc(b: ^Backend, func: ^mir.Function) {
 	sb: strings.Builder
@@ -42,4 +65,265 @@ _write_func_signature :: proc(b: ^Backend, func: ^mir.Function) {
 	strings.write_rune(&sb, ')')
 
 	_declare(b.w, func.ret, strings.to_string(sb))
+}
+
+_translate_instruction :: proc(b: ^Backend, instruction: mir.Instruction) {
+	io.write_string(b.w, "\t")
+	switch op in instruction {
+	case mir.Set:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.value)
+	case mir.Clear:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = {}")
+	case mir.Convert:
+	case mir.Alloc:
+	case mir.Free:
+	case mir.New_RC:
+	case mir.Inc_RC:
+	case mir.Dec_RC:
+	case mir.Derive_Weak:
+	case mir.Get_Addr:
+	case mir.Add:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " + ")
+		_write_operand(b.w, op.rhs)
+	case mir.Sub:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " - ")
+		_write_operand(b.w, op.rhs)
+	case mir.Mul:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " * ")
+		_write_operand(b.w, op.rhs)
+	case mir.Div:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " / ")
+		_write_operand(b.w, op.rhs)
+	case mir.Rem:
+		assert(op.dest != nil)
+		// this might not work for floats...
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " % ")
+		_write_operand(b.w, op.rhs)
+	case mir.Truncate:
+	case mir.Call:
+		if op.dest != nil {
+			_write_writable(b.w, op.dest)
+			io.write_string(b.w, " = ")
+		}
+		fmt.wprintf(b.w, "kfn%d(", op.func)
+		for arg, i in op.args {
+			if i > 0 {
+				io.write_string(b.w, ", ")
+			}
+			_write_operand(b.w, arg)
+		}
+		io.write_string(b.w, ")")
+	case mir.Indirect_Call:
+		if op.dest != nil {
+			_write_writable(b.w, op.dest)
+			io.write_string(b.w, " = ")
+		}
+		io.write_string(b.w, "(*")
+		_write_operand(b.w, op.func)
+		io.write_string(b.w, ")(")
+		for arg, i in op.args {
+			if i > 0 {
+				io.write_string(b.w, ", ")
+			}
+			_write_operand(b.w, arg)
+		}
+		io.write_string(b.w, ")")
+	case mir.Debug_Marker:
+		fmt.wprintf(b.w, "// %s", op.span)
+		return
+	}
+	io.write_string(b.w, ";\n")
+}
+
+_translate_terminator :: proc(b: ^Backend, end: mir.Terminator) {
+	io.write_string(b.w, "\t")
+	switch term in end {
+	case mir.Jump:
+		fmt.wprintf(b.w, "goto b%d", term.next)
+	case mir.Branch_Zero:
+		io.write_string(b.w, "if (")
+		_write_operand(b.w, term.value)
+		fmt.wprintf(b.w, ") goto b%d;\n\telse goto b%d", term.nz_branch, term.z_branch)
+	case mir.Branch_Less:
+		io.write_string(b.w, "if (")
+		_write_operand(b.w, term.lhs)
+		io.write_string(b.w, " < ")
+		_write_operand(b.w, term.rhs)
+		fmt.wprintf(b.w, ") goto b%d;\n\telse goto b%d", term.lt_branch, term.ge_branch)
+	case mir.Branch_Equal:
+		io.write_string(b.w, "if (")
+		_write_operand(b.w, term.lhs)
+		io.write_string(b.w, " == ")
+		_write_operand(b.w, term.rhs)
+		fmt.wprintf(b.w, ") goto b%d;\n\telse goto b%d", term.eq_branch, term.ne_branch)
+	case mir.Weak_Ptr_Valid:
+	case mir.Switch:
+	case mir.Return:
+		io.write_string(b.w, "return")
+		if term.value != nil {
+			io.write_string(b.w, " ")
+			_write_operand(b.w, term.value)
+		}
+	case mir.Fail:
+	}
+	io.write_string(b.w, ";\n")
+}
+
+_write_operand :: proc(w: io.Writer, value: mir.Operand) {
+	switch v in value {
+	case mir.Constant:
+		_write_primitive_operand(w, v)
+	case mir.Temp:
+		_write_primitive_operand(w, v)
+	case mir.Local_Var:
+		_write_primitive_operand(w, v)
+	case mir.Global_Var:
+		_write_primitive_operand(w, v)
+	case mir.Parameter:
+		_write_primitive_operand(w, v)
+	case mir.Field_Of:
+		_write_primitive_operand(w, v.base)
+		fmt.wprintf(w, ".%s", v.field)
+	case mir.Index_Of:
+		_write_primitive_operand(w, v.base)
+		io.write_string(w, "[")
+		_write_primitive_operand(w, v.elem)
+		io.write_string(w, "]")
+	case mir.Dereferenced:
+		for _ in 0 ..< v.times {
+			io.write_string(w, "*")
+		}
+		_write_primitive_operand(w, v.base)
+	}
+}
+
+_write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
+	switch v in value {
+	case mir.Constant:
+		switch x in v {
+		case mir.i256:
+			fmt.wprintf(
+				w,
+				"(((nonstd_int256)%dULL) << 192 | ((nonstd_int256)%dULL) << 128 | ((nonstd_int256)%dULL) << 64 | %dULL)",
+				x[3],
+				x[2],
+				x[1],
+				x[0],
+			)
+		case i128:
+			lohi := transmute([2]u64)x
+			fmt.wprintf(w, "(((nonstd_int128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
+		case i64:
+			fmt.wprintf(w, "((int64_t)%dLL)", x)
+		case i32:
+			fmt.wprintf(w, "((int32_t)%dL)", x)
+		case i16:
+			fmt.wprintf(w, "((int16_t)%d)", x)
+		case i8:
+			fmt.wprintf(w, "((int8_t)%d)", x)
+		case u128:
+			lohi := transmute([2]u64)x
+			fmt.wprintf(w, "(((nonstd_uint128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
+		case u64:
+			fmt.wprintf(w, "((uint64_t)%dLL)", x)
+		case u32:
+			fmt.wprintf(w, "((uint32_t)%dL)", x)
+		case u16:
+			fmt.wprintf(w, "((uint16_t)%d)", x)
+		case u8:
+			fmt.wprintf(w, "((uint8_t)%d)", x)
+		case f64:
+			bits := transmute(u64)x
+			sign := "-" if bits & (1 << 63) != 0 else ""
+			mantissa := bits & (1 << 52 - 1)
+			exp := i64((bits & (0x7ff << 52)) >> 52)
+			if exp > 0 { 	// normal
+				fmt.wprintf(w, "((double)%s0x1.%013xp%d)", sign, mantissa, exp - 1023)
+			} else { 	// subnormal
+				fmt.wprintf(w, "((double)%s0x0.%013xp-1022)", sign, mantissa)
+			}
+		case f32:
+			bits := transmute(u32)x
+			sign := "-" if bits & (1 << 31) != 0 else ""
+			mantissa := bits & (1 << 23 - 1)
+			exp := i32((bits & (0xff << 23)) >> 23)
+			if exp > 0 { 	// normal
+				fmt.wprintf(w, "((float)%s0x1.%06xp%d)", sign, mantissa << 1, exp - 127)
+			} else { 	// subnormal
+				fmt.wprintf(w, "((float)%s0x0.%06xp-126)", sign, mantissa << 1)
+			}
+		case f16:
+			bits := transmute(u16)x
+			sign := "-" if bits & (1 << 15) != 0 else ""
+			mantissa := bits & (1 << 10 - 1)
+			exp := i16((bits & (0x1f << 10)) >> 10)
+			if exp > 0 { 	// normal
+				fmt.wprintf(w, "((nonstd_real16)%s0x1.%03xp%d)", sign, mantissa << 2, exp - 15)
+			} else { 	// subnormal
+				fmt.wprintf(w, "((nonstd_real16)%s0x0.%03xp-126)", sign, mantissa << 2)
+			}
+		case bool:
+			io.write_string(w, "true" if x else "false")
+		case string:
+			panic("TODO: strings")
+		}
+	case mir.Temp:
+		fmt.wprintf(w, "t%d", v.id)
+	case mir.Local_Var:
+		fmt.wprintf(w, "l%d", v.id)
+	case mir.Global_Var:
+		fmt.wprintf(w, "krk_global%d", v.id)
+	case mir.Parameter:
+		fmt.wprintf(w, "p%d", v.index)
+	}
+}
+
+_write_writable :: proc(w: io.Writer, dest: mir.Writable) {
+	switch d in dest {
+	case nil:
+		panic("you need to check for nil destinations before calling _write_writable")
+	case mir.New_Temp:
+		_declare(w, d.type, fmt.tprintf("t%d", d.id))
+	case mir.Local_Var:
+		fmt.wprintf(w, "l%d", d.id)
+	case mir.Global_Var:
+		fmt.wprintf(w, "krk_global%d", d.id)
+	case mir.Field_Of:
+		_write_primitive_operand(w, d.base)
+		fmt.wprintf(w, ".%s", d.field)
+	case mir.Index_Of:
+		_write_primitive_operand(w, d.base)
+		io.write_string(w, "[")
+		_write_primitive_operand(w, d.elem)
+		io.write_string(w, "]")
+	case mir.Dereferenced:
+		for _ in 0 ..< d.times {
+			io.write_string(w, "*")
+		}
+		_write_primitive_operand(w, d.base)
+	}
 }

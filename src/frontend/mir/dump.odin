@@ -237,7 +237,7 @@ dump_operand :: proc(w: io.Writer, operand: Operand) {
 
 dump_writable :: proc(w: io.Writer, writable: Writable) {
 	switch writable in writable {
-	case Discard:
+	case nil:
 		io.write_string(w, "_")
 	case New_Temp:
 		dump_temporary(w, writable)
