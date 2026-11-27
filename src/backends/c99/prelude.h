@@ -2,9 +2,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct {
-	const char *data;
-	size_t length;
+typedef union {
+	struct {
+		char data[15];
+		char len;
+	} small;
+	struct {
+		const char *data;
+		size_t length;
+	} big;
 } KString;
 
 typedef struct {
@@ -45,3 +51,28 @@ typedef struct {
 	size_t used_count;
 	size_t table_size;
 } KMap;
+
+typedef const void UNSUPPORTED_TYPE;
+
+#ifdef FLT16_MAX
+	typedef _Float16 nonstd_real16;
+#else
+	typedef UNSUPPORTED_TYPE nonstd_real16;
+	#pragma message("float16 is not supported by this C compiler")
+#endif
+
+#ifdef __SIZEOF_INT128__
+	typedef unsigned __int128 nonstd_uint128;
+	typedef signed __int128 nonstd_int128;
+#else
+	typedef UNSUPPORTED_TYPE nonstd_uint128;
+	typedef UNSUPPORTED_TYPE nonstd_int128;
+	#pragma message("128-bit ints are not supported by this C compiler")
+#endif
+
+#if defined(__int256)
+	typedef __int256 nonstd_int256;
+#else
+	typedef UNSUPPORTED_TYPE nonstd_int256;
+	#pragma message("256-bit ints are not supported by this C compiler")
+#endif

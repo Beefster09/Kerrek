@@ -63,6 +63,9 @@ PRELUDE :: #load("prelude.h")
 
 output :: proc(b: ^Backend, module: ^mir.Module) -> iface.Error {
 	io.write(b.w, PRELUDE)
+	_write_types(b, module)
+	_write_globals(b, module)
+	_write_functions(b, module)
 
 	return nil
 }

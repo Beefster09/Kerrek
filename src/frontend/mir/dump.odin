@@ -380,5 +380,17 @@ dump_type :: proc(w: io.Writer, type: Type) {
 	case ^Pointer_Type:
 		io.write_rune(w, '*')
 		dump_type(w, type.to)
+	case ^View_Type:
+		if type.dimensions == 1 {
+			io.write_string(w, "[]")
+		} else {
+			fmt.wprintf(w, "[#%d]", type.dimensions)
+		}
+		dump_type(w, type.elem)
+	case ^Map_Type:
+		io.write_string(w, "map[")
+		dump_type(w, type.key)
+		io.write_rune(w, ']')
+		dump_type(w, type.value)
 	}
 }

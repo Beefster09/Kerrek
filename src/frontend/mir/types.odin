@@ -7,6 +7,8 @@ Type :: union {
 	^Struct_Type,
 	^Union_Type, // as in raw union i.e. all fields have the same address
 	^Array_Type, // as in fixed array
+	^View_Type,
+	^Map_Type,
 	^Pointer_Type,
 }
 
@@ -49,6 +51,16 @@ Array_Type :: struct {
 	size: int,
 }
 
+View_Type :: struct {
+	elem:       Type,
+	dimensions: int,
+}
+
+Map_Type :: struct {
+	key:   Type,
+	value: Type,
+}
+
 Pointer_Type :: struct {
 	to: Type,
 }
@@ -67,9 +79,9 @@ PRIMITIVE_TYPE_NAMES := [Primitive_Type]string {
 	.UInt32  = "u32",
 	.UInt16  = "u16",
 	.UInt8   = "u8",
-	.Real64   = "f64",
-	.Real32   = "f32",
-	.Real16   = "f16",
+	.Real64  = "f64",
+	.Real32  = "f32",
+	.Real16  = "f16",
 	.Boolean = "bool",
 	.String  = "string",
 }
