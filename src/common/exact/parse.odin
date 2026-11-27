@@ -121,7 +121,7 @@ parse_int :: proc(s: string, radix: int = 10, allocator := bigint_allocator) -> 
 			append(&normalized, u8(c))
 		}
 	}
-	err := big.atoi(large, transmute(string)normalized[:], i8(radix), allocator)
+	err := big.atoi(large, transmute(string)normalized[:], i8(radix), allocator = allocator)
 	if err == nil {
 		return large, true
 	}

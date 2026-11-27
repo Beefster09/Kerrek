@@ -334,7 +334,7 @@ int_bit_length :: proc(i: Int) -> int {
 		return 128 - int(intrinsics.count_leading_zeros(_i128_abs_u128(ii)))
 	}
 
-	result, err := big.count_bits(i.(^big.Int), context.temp_allocator)
+	result, err := big.count_bits(i.(^big.Int))
 	assert(err == nil)
 	return result
 }
@@ -443,7 +443,7 @@ int_cmp :: proc(a, b: Int, allocator := bigint_allocator) -> slice.Ordering {
 
 	a_big := _promote(aa, allocator) if a_inline else a.(^big.Int)
 	b_big := _promote(bb, allocator) if b_inline else b.(^big.Int)
-	comparison, err := big.cmp(a_big, b_big, allocator)
+	comparison, err := big.cmp(a_big, b_big)
 	assert(err == nil)
 	switch {
 	case comparison < 0:

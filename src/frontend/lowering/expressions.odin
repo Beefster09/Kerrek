@@ -351,7 +351,7 @@ _exact_int_get :: proc(value: exact.Int, $T: typeid) -> T {
 	case i128:
 		return T(integer)
 	case ^big.Int:
-		result, err := big.int_get(integer, T, context.temp_allocator)
+		result, err := big.int_get(integer, T)
 		assert(err == nil)
 		return result
 	}

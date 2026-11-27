@@ -194,7 +194,7 @@ fmt_span :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 			arg,
 			verb,
 			// insane incantation to get the type info of the struct itself
-			type_info_of(Span).variant.(runtime.Type_Info_Named).base.variant.(runtime.Type_Info_Struct),
+			type_info_of(Span).variant.(^runtime.Type_Info_Named).base.variant.(^runtime.Type_Info_Struct)^,
 			"Span",
 		)
 		return true
@@ -305,7 +305,7 @@ fmt_cursor :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 			arg,
 			verb,
 			// insane incantation to get the type info of the struct itself
-			type_info_of(Cursor).variant.(runtime.Type_Info_Named).base.variant.(runtime.Type_Info_Struct),
+			type_info_of(Cursor).variant.(^runtime.Type_Info_Named).base.variant.(^runtime.Type_Info_Struct)^,
 			"Cursor",
 		)
 		return true

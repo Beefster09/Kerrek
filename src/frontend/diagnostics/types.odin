@@ -63,5 +63,5 @@ Reference :: struct {
 _marshal_level :: proc(w: io.Stream, v: any, opt: ^json.Marshal_Options) -> json.Marshal_Error {
 	assert(v.id == Level)
 	level := (cast(^Level)v.data)^
-	return json.marshal_to_writer(w, LEVEL_STRINGS[level], opt)
+	return json.marshal_to_writer(w, LEVEL_STRINGS[level], opt^)
 }

@@ -84,7 +84,7 @@ exact_int_to_i256 :: proc(exact_integer: exact.Int) -> (i256, bool) {
 		return {expand_values(chunks), filler, filler}, true
 
 	case ^big.Int:
-		bits, err := big.count_bits(integer, context.temp_allocator)
+		bits, err := big.count_bits(integer)
 		if err != nil || bits > 255 {
 			return {}, false
 		}

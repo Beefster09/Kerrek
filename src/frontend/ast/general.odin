@@ -23,7 +23,7 @@ fmt_qualname :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 			fi,
 			arg,
 			verb,
-			type_info_of(Qualified_Name).variant.(runtime.Type_Info_Named).base.variant.(runtime.Type_Info_Struct),
+			type_info_of(Qualified_Name).variant.(^runtime.Type_Info_Named).base.variant.(^runtime.Type_Info_Struct)^,
 			"Qualified_Name",
 		)
 	case 's':

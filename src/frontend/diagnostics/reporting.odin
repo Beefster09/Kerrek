@@ -245,10 +245,7 @@ _report_simple :: proc() {
 _report_json :: proc() {
 	// IMPORTANT: json diagnostic reports reports go to *stdout*
 	// as such, this should not be allowed if the backend output is directed to stdout
-	json_opts := json.Marshal_Options {
-		use_enum_names = true,
-	}
-	json.marshal_to_writer(os.to_writer(os.stdout), _current_diagnostics, &json_opts)
+	json.marshal_to_writer(os.to_writer(os.stdout), _current_diagnostics, {use_enum_names = true})
 	fmt.println()
 }
 

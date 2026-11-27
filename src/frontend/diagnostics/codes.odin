@@ -627,5 +627,5 @@ _fmt_code :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 _marshal_code :: proc(w: io.Stream, v: any, opt: ^json.Marshal_Options) -> json.Marshal_Error {
 	assert(v.id == Code)
 	code := (cast(^Code)v.data)^
-	return json.marshal_to_writer(w, reflect.enum_name_from_value(code) or_else "???", opt)
+	return json.marshal_to_writer(w, reflect.enum_name_from_value(code) or_else "???", opt^)
 }

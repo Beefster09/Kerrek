@@ -246,14 +246,14 @@ _materialize_int :: proc(value: exact.Rat, $I: typeid) -> (hir.Value, bool) {
 			}
 		}
 
-		bit_length, ble := big.count_bits(integer, context.temp_allocator)
+		bit_length, ble := big.count_bits(integer)
 		assert(ble == nil)
 
 		if bit_length > (num_bits - (0 when is_unsigned else 1)) {
 			return nil, false
 		}
 
-		result, err := big.int_get(integer, I, context.temp_allocator)
+		result, err := big.int_get(integer, I)
 		return result, err == nil
 	}
 

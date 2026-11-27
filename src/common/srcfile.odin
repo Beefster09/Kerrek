@@ -237,5 +237,5 @@ marshal_source_id :: proc(w: io.Stream, v: any, opt: ^json.Marshal_Options) -> j
 	if err != nil {
 		return json.Marshal_Data_Error.Unsupported_Type // not really the right thing to return but it'll do
 	}
-	return json.marshal_to_writer(w, sf.file, opt)
+	return json.marshal_to_writer(w, sf.file, opt^)
 }
