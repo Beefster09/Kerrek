@@ -80,6 +80,12 @@ _translate_instruction :: proc(b: ^Backend, instruction: mir.Instruction) {
 		_write_writable(b.w, op.dest)
 		io.write_string(b.w, " = {}")
 	case mir.Convert:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = (")
+		_declare(b.w, op.type, "")
+		io.write_string(b.w, ")")
+		_write_operand(b.w, op.value)
 	case mir.Alloc:
 	case mir.Free:
 	case mir.New_RC:
@@ -124,6 +130,22 @@ _translate_instruction :: proc(b: ^Backend, instruction: mir.Instruction) {
 		io.write_string(b.w, " % ")
 		_write_operand(b.w, op.rhs)
 	case mir.Truncate:
+		trunc := op
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		#partial switch trunc.type {
+		case .Real64:
+			io.write_string(b.w, "trunc(")
+		case .Real32:
+			io.write_string(b.w, "truncf(")
+		case .Real16:
+			io.write_string(b.w, "trunc16(")
+		case:
+			unreachable()
+		}
+		_write_operand(b.w, op.value)
+		io.write_string(b.w, ")")
 	case mir.Call:
 		if op.dest != nil {
 			_write_writable(b.w, op.dest)
@@ -228,7 +250,7 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 		case mir.i256:
 			fmt.wprintf(
 				w,
-				"(((nonstd_int256)%dULL) << 192 | ((nonstd_int256)%dULL) << 128 | ((nonstd_int256)%dULL) << 64 | %dULL)",
+				"(((KInt256)%dULL) << 192 | ((KInt256)%dULL) << 128 | ((KInt256)%dULL) << 64 | %dULL)",
 				x[3],
 				x[2],
 				x[1],
@@ -236,7 +258,7 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			)
 		case i128:
 			lohi := transmute([2]u64)x
-			fmt.wprintf(w, "(((nonstd_int128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
+			fmt.wprintf(w, "(((KInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
 		case i64:
 			fmt.wprintf(w, "((int64_t)%dLL)", x)
 		case i32:
@@ -247,7 +269,7 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			fmt.wprintf(w, "((int8_t)%d)", x)
 		case u128:
 			lohi := transmute([2]u64)x
-			fmt.wprintf(w, "(((nonstd_uint128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
+			fmt.wprintf(w, "(((KUInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
 		case u64:
 			fmt.wprintf(w, "((uint64_t)%dLL)", x)
 		case u32:
@@ -282,9 +304,9 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			mantissa := bits & (1 << 10 - 1)
 			exp := i16((bits & (0x1f << 10)) >> 10)
 			if exp > 0 { 	// normal
-				fmt.wprintf(w, "((nonstd_real16)%s0x1.%03xp%d)", sign, mantissa << 2, exp - 15)
+				fmt.wprintf(w, "((KReal16)%s0x1.%03xp%d)", sign, mantissa << 2, exp - 15)
 			} else { 	// subnormal
-				fmt.wprintf(w, "((nonstd_real16)%s0x0.%03xp-126)", sign, mantissa << 2)
+				fmt.wprintf(w, "((KReal16)%s0x0.%03xp-126)", sign, mantissa << 2)
 			}
 		case bool:
 			io.write_string(w, "true" if x else "false")

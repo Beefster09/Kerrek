@@ -317,7 +317,7 @@ class FuncBuilder:
                 self._emit(mir.Div(result, lhs, rhs))
                 return result
 
-            case BinaryOp.FloorDivide:
+            case BinaryOp.TruncateDivide:
                 lhs = self._lower_expr(expr.lhs)
                 rhs = self._lower_expr(expr.rhs)
                 result = self._new_mut_tmp(expr.type)

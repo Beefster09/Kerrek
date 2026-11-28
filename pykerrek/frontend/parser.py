@@ -31,7 +31,7 @@ BINOPS = {
     Punctuation.DStar: (100, ast.BinaryOp.Power, Associativity.Right),
     Punctuation.Star: (80, ast.BinaryOp.Multiply, Associativity.Left),
     Punctuation.Slash: (80, ast.BinaryOp.TrueDivide, Associativity.Left),
-    Punctuation.DSlash: (80, ast.BinaryOp.FloorDivide, Associativity.Left),
+    Punctuation.DSlash: (80, ast.BinaryOp.TruncateDivide, Associativity.Left),
     Punctuation.Percent: (80, ast.BinaryOp.Remainder, Associativity.Left),
     Punctuation.Plus: (60, ast.BinaryOp.Add, Associativity.Left),
     Punctuation.Minus: (60, ast.BinaryOp.Subtract, Associativity.Left),

@@ -319,7 +319,7 @@ _eval_binop_unit :: proc(
 		)
 		return
 
-	case .True_Divide, .Floor_Divide:
+	case .True_Divide, .Truncate_Divide:
 		lcanonical, l_has_unit := lunit.(units.Compound_Unit)
 		rcanonical, r_has_unit := runit.(units.Compound_Unit)
 		if l_has_unit && r_has_unit {

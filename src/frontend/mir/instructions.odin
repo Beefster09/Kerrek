@@ -114,6 +114,7 @@ Rem :: struct {
 
 Truncate :: struct {
 	dest:  Writable,
+	type:  Primitive_Type,
 	value: Operand,
 }
 

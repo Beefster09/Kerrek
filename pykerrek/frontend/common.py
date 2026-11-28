@@ -56,7 +56,7 @@ class BinaryOp(Enum):
     Subtract = "-"
     Multiply = "*"
     TrueDivide = "/"
-    FloorDivide = "//"
+    TruncateDivide = "//"
     Remainder = "%"
     Modulo = "mod"
     Power = "**"

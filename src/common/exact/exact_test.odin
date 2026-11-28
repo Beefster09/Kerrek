@@ -303,9 +303,9 @@ _test_decimal_arithmetic :: proc(t: ^testing.T) {
 	_expect_decimal(t, mul(_decimal(t, "123", 2), _decimal(t, "20", 1)), "2460", 3)
 	_expect_decimal(t, rem(a, b), "34", 2)
 	_expect_decimal(t, rem(_decimal(t, "-1234", 2), b), "-34", 2)
-	_expect_decimal(t, floor_div(a, b), "20", 0)
-	_expect_decimal(t, floor_div(_decimal(t, "-1234", 2), b), "-21", 0)
-	_expect_decimal(t, floor_div(a, _decimal(t, "-6", 1)), "-21", 0)
+	_expect_decimal(t, trunc_div(a, b), "20", 0)
+	_expect_decimal(t, trunc_div(_decimal(t, "-1234", 2), b), "-21", 0)
+	_expect_decimal(t, trunc_div(a, _decimal(t, "-6", 1)), "-21", 0)
 
 	_expect_decimal(t, add(_decimal(t, "12", -1), _decimal(t, "3", 1)), "1203", 1)
 	_expect_decimal(t, mul(_decimal(t, "2", -1), _decimal(t, "3", -1)), "60", -1)

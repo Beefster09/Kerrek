@@ -36,7 +36,7 @@ The safe standard `Int` requires explicit conversion to and from the sized machi
 
 ### Operator Semantics
 
-All mathematical operators except for `/` are defined for integers. The operator you are looking for is `//`, the floor-division operator. Requiring you to opt into floor division instead of silently truncating helps to prevent subtle logic bugs and surprises.
+All mathematical operators except for `/` are defined for integers. The operator you are looking for is `//`, the truncated-division operator. Requiring you to opt into truncated division instead of silently truncating helps to prevent subtle logic bugs and surprises.
 
 ## Decimals
 

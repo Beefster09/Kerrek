@@ -393,16 +393,17 @@ _lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 		_append_ops(fb, mir.Div{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 		return mir.Temp{id = result.id}
 
-	case .Floor_Divide:
+	case .Truncate_Divide:
 		lhs := _lower_expression(fb, binop.lhs)
 		rhs := _lower_expression(fb, binop.rhs)
 		result := _new_mut_tmp(fb, binop.type)
 		_append_ops(fb, mir.Div{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 
 		lhs_type, _, _ := hir.type_and_unit(binop.lhs)
-		rhs_type, _, _ := hir.type_and_unit(binop.rhs)
-		if !(analysis.is_integer(lhs_type) && analysis.is_integer(rhs_type)) {
-			_append_ops(fb, mir.Truncate{dest = result, value = result})
+		if analysis.is_binfloat(lhs_type) {
+			_append_ops(fb, mir.Truncate{dest = result, type = mode.type, value = result})
+		} else if dec_type, ok := lhs_type.(hir.Fixed_Decimal); ok {
+			panic("TODO: define and implement // for decimal types")
 		}
 		return result
 

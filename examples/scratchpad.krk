@@ -112,6 +112,9 @@ func main() {
 	let d = c ** 5;
 	let e: Real64 = 1.4628;
 	let f = e ** 16;
+	let g = e // 0.07237;
+	let h: Real32 = 1.2121;
+	let m = h // 0.1212;
 
 	if a < b {
 		fhqwhgads();

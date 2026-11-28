@@ -44,7 +44,7 @@ OP_CATEGORY_DEFS := [Operator_Compat_Category]Operator_Compat_Data {
 			.Add,
 			.Subtract,
 			.Multiply,
-			.Floor_Divide,
+			.Truncate_Divide,
 			.Power,
 			.Modulo,
 			.Remainder,
@@ -59,7 +59,7 @@ OP_CATEGORY_DEFS := [Operator_Compat_Category]Operator_Compat_Data {
 		binop_diagnostics = proc(diag: ^diagnostics.Diagnostic, op: common.Binary_Op) {
 			#partial switch op {
 			case .True_Divide:
-				diagnostics.suggest(diag, "did you mean to use // ? (the floor division operator)")
+				diagnostics.suggest(diag, "did you mean to use // ? (the truncated division operator)")
 			}
 		},
 	},
@@ -70,7 +70,7 @@ OP_CATEGORY_DEFS := [Operator_Compat_Category]Operator_Compat_Data {
 			.Subtract,
 			.Multiply,
 			.True_Divide,
-			.Floor_Divide,
+			.Truncate_Divide,
 			.Power,
 			.Modulo,
 			.Remainder,
@@ -90,7 +90,7 @@ OP_CATEGORY_DEFS := [Operator_Compat_Category]Operator_Compat_Data {
 			.Subtract,
 			.Multiply,
 			.True_Divide,
-			.Floor_Divide,
+			.Truncate_Divide,
 			.Power,
 			.Modulo,
 			.Remainder,
@@ -320,7 +320,7 @@ _eval_binop :: proc(
 				result_type = resolver.Flexible_Type {
 					affinity = .Rational,
 				}
-			} else if binop.op == .Floor_Divide {
+			} else if binop.op == .Truncate_Divide {
 				result_type = resolver.Flexible_Type {
 					affinity = .Integer,
 				}
@@ -703,7 +703,7 @@ _try_decimal_binop :: proc(
 			)
 		}
 
-	case .Floor_Divide:
+	case .Truncate_Divide:
 		result_scale = 0
 		quotient_magnitude := f64(ldec.magnitude) - f64(ldec.scale) + f64(rdec.scale)
 		result_magnitude = math.log10(math.ceil(math.pow10(quotient_magnitude)))
@@ -737,7 +737,7 @@ _try_decimal_binop :: proc(
 			magnitude = math.nextafter(magnitude, math.inf_f32(1))
 		}
 
-		if binop.op == .True_Divide || binop.op == .Floor_Divide {
+		if binop.op == .True_Divide || binop.op == .Truncate_Divide {
 			result_digits = max(1, int(math.ceil(magnitude)))
 		}
 
@@ -775,7 +775,7 @@ _try_decimal_binop :: proc(
 			result_type = Flexible_Type {
 				affinity = .Rational,
 			}
-		case .Floor_Divide:
+		case .Truncate_Divide:
 			result_type = Flexible_Type {
 				affinity = .Integer,
 			}
@@ -871,8 +871,8 @@ _comptime_binop :: proc(
 		return exact.mul(lhs.(exact.Rat), rhs.(exact.Rat), allocator)
 	case .True_Divide:
 		return exact.div(lhs.(exact.Rat), rhs.(exact.Rat), allocator)
-	case .Floor_Divide:
-		return exact.floordiv(lhs.(exact.Rat), rhs.(exact.Rat), allocator)
+	case .Truncate_Divide:
+		return exact.truncdiv(lhs.(exact.Rat), rhs.(exact.Rat), allocator)
 	case .Remainder:
 		return exact.rem(lhs.(exact.Rat), rhs.(exact.Rat), allocator)
 	case .Modulo:

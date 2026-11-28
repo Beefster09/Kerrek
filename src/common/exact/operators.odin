@@ -37,13 +37,13 @@ divrem :: proc {
 	int_divrem,
 }
 
-floordiv :: proc {
+truncdiv :: proc {
 	int_div,
-	rat_floordiv,
-	decimal_floordiv,
+	rat_truncdiv,
+	decimal_truncdiv,
 }
 
-floor_div :: floordiv
+trunc_div :: truncdiv
 
 rem :: proc {
 	int_rem,
@@ -645,7 +645,7 @@ int_mod :: proc(lhs, rhs: Int, allocator := bigint_allocator) -> Int {
 	return #force_inline _mod(lhs, rhs, allocator)
 }
 
-rat_floordiv :: proc(lhs, rhs: Rat, allocator := bigint_allocator) -> Rat {
+rat_truncdiv :: proc(lhs, rhs: Rat, allocator := bigint_allocator) -> Rat {
 	quotient := div(lhs, rhs, allocator)
 	whole := int_div(quotient.numerator, quotient.denominator, allocator)
 	rem := int_rem(quotient.numerator, quotient.denominator, allocator)
@@ -712,7 +712,7 @@ decimal_rem :: proc(a, b: Decimal, allocator := bigint_allocator) -> Decimal {
 	return {int_rem(aa, bb, allocator), scale}
 }
 
-decimal_floordiv :: proc(a, b: Decimal, allocator := bigint_allocator) -> Decimal {
+decimal_truncdiv :: proc(a, b: Decimal, allocator := bigint_allocator) -> Decimal {
 	aa, bb, _ := _decimal_aligned(a, b)
 	quotient, remainder := int_divrem(aa, bb, context.temp_allocator)
 	if int_is_negative(aa) != int_is_negative(bb) && !int_is_zero(remainder) {

@@ -7,7 +7,7 @@ Some feature highlights:
 - Built-in fixed-point decimal
 - Floats do not support `==` and `!=`
 - Integers do not support `/` for division.
-	- Use `//` instead, to show you intended floor division.
+	- Use `//` instead, to show you intended truncated division.
 - Double backslash for comments
 - Numeric types can have units, which the type checker verifies are used coherently
 - Facts: tools for things like taint analysis

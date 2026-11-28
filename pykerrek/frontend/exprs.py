@@ -429,7 +429,7 @@ def modulo(lhs, rhs):
         return rhs + rem
 
 
-def floordiv(lhs, rhs):
+def truncdiv(lhs, rhs):
     return Fraction(lhs // rhs)
 
 
@@ -438,7 +438,7 @@ BINOP_FUNCS: dict[ast.BinaryOp, Callable[[Any, Any], Any]] = {
     ast.BinaryOp.Subtract: operator.sub,
     ast.BinaryOp.Multiply: operator.mul,
     ast.BinaryOp.TrueDivide: operator.truediv,
-    ast.BinaryOp.FloorDivide: floordiv,
+    ast.BinaryOp.TruncateDivide: truncdiv,
     ast.BinaryOp.Power: lambda b, e: Fraction(b**e),
     ast.BinaryOp.Modulo: modulo,
     ast.BinaryOp.Remainder: remainder,
@@ -902,7 +902,7 @@ def _eval_binop_unit(
                 )
                 return None
 
-        case ast.BinaryOp.TrueDivide | ast.BinaryOp.FloorDivide:
+        case ast.BinaryOp.TrueDivide | ast.BinaryOp.TruncateDivide:
             l_has_unit = isinstance(lunit, CanonicalUnit)
             r_has_unit = isinstance(runit, CanonicalUnit)
             if l_has_unit and r_has_unit:
@@ -1284,7 +1284,7 @@ IntegerOpCategory = OperatorCompatCategory(
         ast.BinaryOp.Add,
         ast.BinaryOp.Subtract,
         ast.BinaryOp.Multiply,
-        ast.BinaryOp.FloorDivide,
+        ast.BinaryOp.TruncateDivide,
         ast.BinaryOp.Power,
         ast.BinaryOp.Modulo,
         ast.BinaryOp.Remainder,
@@ -1296,7 +1296,7 @@ IntegerOpCategory = OperatorCompatCategory(
         ast.BinaryOp.GreaterEqual,
     },
     suggestions={
-        ast.BinaryOp.TrueDivide: "did you mean to use // ? (the floor division operator)"
+        ast.BinaryOp.TrueDivide: "did you mean to use // ? (the truncated division operator)"
     },
 )
 
@@ -1308,7 +1308,7 @@ DecimalOpCategory = OperatorCompatCategory(
         ast.BinaryOp.Subtract,
         ast.BinaryOp.Multiply,
         ast.BinaryOp.TrueDivide,
-        ast.BinaryOp.FloorDivide,
+        ast.BinaryOp.TruncateDivide,
         ast.BinaryOp.Power,
         ast.BinaryOp.Modulo,
         ast.BinaryOp.Remainder,
@@ -1329,7 +1329,7 @@ BinFloatOpCategory = OperatorCompatCategory(
         ast.BinaryOp.Subtract,
         ast.BinaryOp.Multiply,
         ast.BinaryOp.TrueDivide,
-        ast.BinaryOp.FloorDivide,
+        ast.BinaryOp.TruncateDivide,
         ast.BinaryOp.Power,
         ast.BinaryOp.Modulo,
         ast.BinaryOp.Remainder,
