@@ -34,15 +34,19 @@ hir_to_mir :: proc(h: ^hir.Module) -> mir.Module {
 		// TODO
 	}
 
+	entry_index := -1
 	for func in h.funcs {
 		free_all(context.temp_allocator)
 		append(&funcs, lower_func(&ctx, func))
+		if func == h.entry_point {
+			entry_index = len(funcs) - 1
+		}
 	}
 
 	shrink(&types)
 	shrink(&vars)
 	shrink(&funcs)
-	return {types = types[:], globals = vars[:], functions = funcs[:]}
+	return {types = types[:], globals = vars[:], functions = funcs[:], entry = &funcs[entry_index]}
 }
 
 

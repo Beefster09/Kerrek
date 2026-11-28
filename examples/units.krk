@@ -20,13 +20,14 @@ unit foot {
 	to inch: * 12;
 	to yard: / 3;
 	to mile: / 5280;
-	from football_field: * 120;
 }
 unit ft = foot;
 unit inch;
 unit yard;
 unit mile;
-unit football_field;
+unit football_field {
+	to yard: * 120;
+}
 
 unit kilogram;
 unit kg = kilogram;
@@ -98,91 +99,3 @@ unit joule = newton m;
 unit watt = joule per s;
 \\ unit calorie = 4.184 * joule;
 \\ unit btu = 1055 * joule;
-
-
-unit man;
-unit count;
-unit `unit`;
-const `🔥🔥🔥` = "FIAH!";
-
-unit ratio = 1;
-
-const exp_test = 5**-123;
-
-
-func how_long_to_complete(num_workers: Int | man, blocks: Real64 | ratio)
-	-> Real64 | day
-{
-	const city_block_len = 0.125 mile;
-	const city_block = city_block_len * city_block_len;
-	const work_per_square_mile = 100 man * 30 day / city_block;
-
-	let square_miles = blocks * city_block;
-	return work_per_square_mile * square_miles / Real64(num_workers);
-}
-
-
-func flapjacks_required(num_workers: Int | man) -> Real64 | count
-{
-	let hunger = Real64(num_workers) * 314.15 / 1 man;
-	hunger = (hunger + 2.717) * true;
-
-	let a: Int = 500;
-	let b = 8;
-	let c = a // b;
-	let d = a % b;
-
-	1 + 2 + 3;
-
-	\\ a, b = b, a;
-
-	let e = a + b * 123 mod c;
-	let f = celsius_to_fahrenheit(21.4532);
-
-	fhqwhgads();
-
-	let ddd: Decimal(76, 6) = 1234567890123456789012345678901234567890123456789012345678901234567890.123456;
-	let eee: Decimal(50, 18) = -987654321987654321987654321.12345689578378362;
-	let df: Decimal(12, 4) = 1234/67;
-	let dg: Decimal(12, 8) = -2345/23;
-	let dh: Decimal(23, 8) = 123.7864;
-	let dj: Decimal(41, 8) = -555.5555;
-	let dk = df * dg + dh + 0.1234 + 42847529.897;
-	let j: Int32 = 0x7FFF_FFFF+56-78;
-
-	return count * hunger / 0x200;
-}
-
-const HEX_FLOAT = 0xfff.3a5df + 0x1.23456789abcdefp4 - 0x1.1p2;
-
-const LONG_STRING = """
-			hello"
-				world
-					haldo • \x85 \u2022
-				throw \U10045f baby
-""" + "strong bad"+
-\"this\interprets\backslashes\literally";const x23 = ""; \\23x45 1x
-
-func main() {
-	let a = 1.234;
-	let b = 3.56;
-	let c: Decimal(5, 1) = a / b;
-	let d = c ** 5;
-	let e: Real64 = 1.4628;
-	let f = e ** 16;
-
-	if a < b {
-		fhqwhgads();
-	} else if false {
-		burninate_peasants();
-	} else {
-		return;
-	}
-
-	let crazy: Decimal(25, 10) = 1234567890.0987654321;
-	let `fail` = crazy * crazy;
-}
-
-
-func fhqwhgads() {}
-func burninate_peasants() {}

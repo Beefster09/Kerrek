@@ -13,6 +13,7 @@ C_FILE_EXT :: ".c"
 
 vtable :: iface.Interface {
 	constructor = cast(iface.ConstructorProc)create,
+	destructor  = cast(iface.DestructorProc)destroy,
 	emit        = cast(iface.EmitProc)output,
 }
 
@@ -48,28 +49,41 @@ create :: proc(
 			}
 		}
 
-		file, err := os.open(out_path, {.Write, .Trunc})
+		file, err := os.open(out_path, {.Create, .Write, .Trunc})
 		if err != nil {
 			return nil, err
 		}
 
+		b.file = file
 		b.w = os.to_stream(file)
 	}
 
 	return b, nil
 }
 
-PRELUDE :: #load("prelude.h")
+destroy :: proc(b: ^Backend) {
+	if b.file != nil {
+		os.close(b.file)
+	}
+}
+
+@(rodata)
+PRELUDE := #load("prelude.h")
+@(rodata)
+ENTRY := #load("entry.c")
 
 output :: proc(b: ^Backend, module: ^mir.Module) -> iface.Error {
 	io.write(b.w, PRELUDE)
 	_write_types(b, module)
 	_write_globals(b, module)
 	_write_functions(b, module)
+	fmt.wprintfln(b.w, "#define KERREK_ENTRYPOINT kfn%d", module.entry.id)
+	io.write(b.w, ENTRY)
 
 	return nil
 }
 
 Backend :: struct {
-	w: io.Writer,
+	file: ^os.File,
+	w:    io.Writer,
 }

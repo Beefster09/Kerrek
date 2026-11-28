@@ -76,3 +76,8 @@ typedef const void UNSUPPORTED_TYPE;
 	typedef UNSUPPORTED_TYPE nonstd_int256;
 	#pragma message("256-bit ints are not supported by this C compiler")
 #endif
+
+
+KString krk_runtime_executable;
+KView1 krk_runtime_argv;
+KMap krk_runtime_environ;

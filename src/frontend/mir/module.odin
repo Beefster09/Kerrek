@@ -9,6 +9,7 @@ Module :: struct {
 	types:     []Type,
 	globals:   []Global_Var_Def,
 	functions: []Function,
+	entry:     ^Function,
 }
 
 Function :: struct {

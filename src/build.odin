@@ -45,6 +45,7 @@ build :: proc(entry_point: string, backend_id: string = "c99") {
 
 	backend, err := c99.create(entry_point, "-")
 	assert(err == nil)
+	defer c99.destroy(backend)
 	err = c99.output(backend, &mod)
 	assert(err == nil)
 }
