@@ -191,8 +191,6 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 		dump_writable(w, instruction.dest)
 		io.write_string(w, ", ")
 		dump_operand(w, instruction.value)
-	case Indirect_Call:
-		io.write_string(w, "i")
 	case Call:
 		io.write_string(w, "call ")
 		dump_writable(w, instruction.dest)
@@ -202,8 +200,16 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 			io.write_string(w, ", ")
 			dump_operand(w, arg)
 		}
+	case Indirect_Call:
+		io.write_string(w, "icall ")
+		dump_writable(w, instruction.dest)
+		dump_operand(w, instruction.func)
+		for arg in instruction.args {
+			io.write_string(w, ", ")
+			dump_operand(w, arg)
+		}
 	case Debug_Marker:
-		io.write_string(w, "; dbg")
+		fmt.wprintf(w, "; dbg %s", instruction.span)
 	}
 }
 

@@ -3,14 +3,14 @@ package main
 import "core:fmt"
 import "core:os"
 
-import "backends/c99"
+import c_backend "backends/c"
 import "frontend/analysis"
 import "frontend/diagnostics"
 import "frontend/lowering"
 import "frontend/mir"
 import "frontend/resolver"
 
-build :: proc(entry_point: string, backend_id: string = "c99") {
+build :: proc(entry_point: string, backend_id: string = "c") {
 	resolver_alive := true
 	res: resolver.Resolver
 	resolver.init(&res)
@@ -43,9 +43,9 @@ build :: proc(entry_point: string, backend_id: string = "c99") {
 		}
 	}
 
-	backend, err := c99.create(entry_point, "-")
+	backend, err := c_backend.create(entry_point, nil)
 	assert(err == nil)
-	defer c99.destroy(backend)
-	err = c99.output(backend, &mod)
+	defer c_backend.destroy(backend)
+	err = c_backend.output(backend, &mod)
 	assert(err == nil)
 }

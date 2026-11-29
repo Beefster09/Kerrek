@@ -70,6 +70,6 @@ However, fixed point decimal has basically zero native support in most mainstrea
 
 This compiler is in the early stages of experimentation and finding an identity.
 
-The goal for the first real functional version of the language is a C99 backend.
+The goal for the first real functional version of the language is a C backend.
 
-The C99 backend will always be a thing, as it helps to ensure trust by being able to start with a known safe compiler and verifiable source code (though it will be ugly generated code) and bootstrap from there.
+The C backend will always be a thing, as it helps to ensure trust by being able to start with a known safe compiler and verifiable source code (though it will be ugly generated code) and bootstrap from there.

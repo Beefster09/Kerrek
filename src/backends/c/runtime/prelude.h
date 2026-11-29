@@ -1,18 +1,35 @@
-#include <stddef.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include <math.h>
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
+typedef _Atomic size_t KRefCount;
+void* krc_new(size_t size);
+bool krc_inc(volatile void* data);
+bool krc_dec(volatile void* data);
+
+
+typedef uint32_t KStringFlags;
 typedef union {
 	struct {
 		char data[15];
-		char len;
+		uint8_t size; // is big if > 15
 	} small;
 	struct {
 		const char *data;
-		size_t length;
+		uint32_t size;
+		KStringFlags flags;
 	} big;
 } KString;
+
+KString kstr_from_cstring(const char* cstr);
+bool kstr_to_cstring_buf(char* cstr_buf, size_t buf_len, KString kstr);
+int kstr_len(KString kstr);
+bool kstr_substr(KString *dest, KString *src, size_t start, size_t len);
+bool kstr_concat(KString *dest, KString *a, KString *b);
 
 typedef struct {
 	void *data;

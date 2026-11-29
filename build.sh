@@ -42,7 +42,7 @@ case "$command" in
 	debug-run)
 		build_debug
 
-		quit_on_exit='script import os; os._exit(0) if lldb.debugger.GetSelectedTarget().GetProcess().GetState() == lldb.eStateExited else None'
+		quit_on_exit='script import os; os._exit(lldb.debugger.GetSelectedTarget().GetProcess().exit_state) if lldb.debugger.GetSelectedTarget().GetProcess().GetState() == lldb.eStateExited else None'
 		lldb_options=(-o run -o "$quit_on_exit")
 		if [[ -f "$LLDB_COMMANDS_FILE" ]]; then
 			lldb_options=(-s "$LLDB_COMMANDS_FILE" "${lldb_options[@]}")

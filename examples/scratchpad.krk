@@ -83,12 +83,12 @@ func flapjacks_required(num_workers: Int | man) -> Real64 | count
 
 	fhqwhgads();
 
-	let ddd: Decimal(76, 6) = 1234567890123456789012345678901234567890123456789012345678901234567890.123456;
-	let eee: Decimal(50, 18) = -987654321987654321987654321.12345689578378362;
+	\\ let ddd: Decimal(76, 6) = 1234567890123456789012345678901234567890123456789012345678901234567890.123456;
+	\\ let eee: Decimal(50, 18) = -987654321987654321987654321.12345689578378362;
 	let df: Decimal(12, 4) = 1234/67;
 	let dg: Decimal(12, 8) = -2345/23;
 	let dh: Decimal(23, 8) = 123.7864;
-	let dj: Decimal(41, 8) = -555.5555;
+	\\ let dj: Decimal(41, 8) = -555.5555;
 	let dk = df * dg + dh + 0.1234 + 42847529.897;
 	let j: Int32 = 0x7FFF_FFFF+56-78;
 
@@ -125,7 +125,7 @@ func main() {
 	}
 
 	let crazy: Decimal(25, 10) = 1234567890.0987654321;
-	let `fail` = crazy * crazy;
+	\\ let `fail` = crazy * crazy;
 }
 
 

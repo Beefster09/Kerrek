@@ -1,4 +1,4 @@
-package c99
+package c_backend
 
 import "../../frontend/mir"
 

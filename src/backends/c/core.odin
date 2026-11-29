@@ -1,5 +1,6 @@
-package c99
+package c_backend
 
+import "base:runtime"
 import "core:fmt"
 import "core:io"
 import "core:os"
@@ -36,16 +37,27 @@ create :: proc(
 		if dest != nil {
 			out_path = dest.?
 		} else {
+			alloc_err: runtime.Allocator_Error
 			if os.is_dir(entry_src) {
-				out_path = strings.concatenate(
+				out_path, alloc_err = strings.concatenate(
 					{strings.trim_right(entry_src, "/\\"), C_FILE_EXT},
 					context.temp_allocator,
 				)
 			} else {
-				out_path = strings.concatenate(
-					{filepath.short_stem(entry_src), C_FILE_EXT},
+				out_path, alloc_err = filepath.join(
+					{
+						filepath.dir(entry_src),
+						strings.concatenate(
+							{filepath.short_stem(entry_src), C_FILE_EXT},
+							context.temp_allocator,
+						),
+					},
 					context.temp_allocator,
 				)
+			}
+
+			if alloc_err != nil {
+				return nil, alloc_err
 			}
 		}
 
@@ -68,12 +80,15 @@ destroy :: proc(b: ^Backend) {
 }
 
 @(rodata)
-PRELUDE := #load("prelude.h")
+PRELUDE := #load("runtime/prelude.h")
 @(rodata)
-ENTRY := #load("entry.c")
+ENTRY := #load("runtime/entry.c")
+@(rodata)
+STRINGLIB := #load("runtime/string.c")
 
 output :: proc(b: ^Backend, module: ^mir.Module) -> iface.Error {
 	io.write(b.w, PRELUDE)
+	io.write(b.w, STRINGLIB)
 	_write_types(b, module)
 	_write_globals(b, module)
 	_write_functions(b, module)

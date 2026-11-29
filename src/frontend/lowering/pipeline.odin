@@ -12,6 +12,7 @@ hir_to_mir :: proc(h: ^hir.Module) -> mir.Module {
 	ctx: Translation_Context
 	_init_context(&ctx)
 	defer _cleanup_context(&ctx)
+	// TODO: hand off the arena to the mir.Module, or store it there in the first place.
 
 	arena: mem.Dynamic_Arena
 	mem.dynamic_arena_init(&arena)
@@ -64,6 +65,7 @@ _init_context :: proc(ctx: ^Translation_Context) {
 }
 _cleanup_context :: proc(ctx: ^Translation_Context) {
 	delete(ctx.type_cache)
-	mem.dynamic_arena_destroy(&ctx.arena)
+	// mem.dynamic_arena_destroy(&ctx.arena)
+	// FIXME: the arena can't be freed here on the happy path; that can lead to use-after-free
 	ctx^ = {}
 }
