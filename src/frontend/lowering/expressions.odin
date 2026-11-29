@@ -8,6 +8,7 @@ import "core:reflect"
 
 import "../../common"
 import "../../common/exact"
+import "../../util"
 import "../analysis"
 import "../hir"
 import "../mir"
@@ -346,6 +347,45 @@ _materialize_number :: proc(fb: ^Func_Builder, value: exact.Rat, type: hir.Type)
 	unreachable()
 }
 
+_power_of_ten :: proc(#any_int exp: int, type: mir.Primitive_Type) -> mir.Constant {
+	assert(exp >= 0)
+	po10 := exact.pow(exact.Int(10), uint(exp), context.temp_allocator)
+	#partial switch type {
+	case .Int256:
+		x, ok := common.exact_int_to_i256(po10)
+		assert(ok)
+		return x
+	case .Int128:
+		return _exact_int_get(po10, i128)
+	case .Int64:
+		return _exact_int_get(po10, i64)
+	case .Int32:
+		return _exact_int_get(po10, i32)
+	case .Int16:
+		return _exact_int_get(po10, i16)
+	case .Int8:
+		return _exact_int_get(po10, i8)
+	case .UInt128:
+		return _exact_int_get(po10, u128)
+	case .UInt64:
+		return _exact_int_get(po10, u64)
+	case .UInt32:
+		return _exact_int_get(po10, u32)
+	case .UInt16:
+		return _exact_int_get(po10, u16)
+	case .UInt8:
+		return _exact_int_get(po10, u8)
+	case .Real64:
+		return exact.to_float({po10, 1}, f64)
+	case .Real32:
+		return exact.to_float({po10, 1}, f32)
+	case .Real16:
+		return exact.to_float({po10, 1}, f16)
+	case:
+		fmt.panicf("invalid type for _power_of_ten: %s", type)
+	}
+}
+
 _exact_int_get :: proc(value: exact.Int, $T: typeid) -> T {
 	switch integer in value {
 	case i128:
@@ -358,44 +398,43 @@ _exact_int_get :: proc(value: exact.Int, $T: typeid) -> T {
 	unreachable()
 }
 
-_lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
-	mode: mir.Arithmetic_Mode
-	if binop.op in common.ARITHMETIC_BINOPS {
-		mode = _arithmetic_mode(fb, binop.lhs)
-	}
+// binary operators where you convert the result to the target type *after* the operation instead of before
+CONVERT_AFTER_BINOPS :: bit_set[common.Binary_Op] {
+	.True_Divide,
+	.Truncate_Divide,
+	.Modulo,
+	.Remainder,
+}
 
+_lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 	switch binop.op {
 	case .Add:
-		lhs := _lower_expression(fb, binop.lhs)
-		rhs := _lower_expression(fb, binop.rhs)
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
 		result := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Add{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 		return mir.Temp{id = result.id}
 
 	case .Subtract:
-		lhs := _lower_expression(fb, binop.lhs)
-		rhs := _lower_expression(fb, binop.rhs)
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
 		result := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Sub{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 		return mir.Temp{id = result.id}
 
 	case .Multiply:
-		lhs := _lower_expression(fb, binop.lhs)
-		rhs := _lower_expression(fb, binop.rhs)
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
 		result := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Mul{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 		return mir.Temp{id = result.id}
 
 	case .True_Divide:
-		lhs := _lower_expression(fb, binop.lhs)
-		rhs := _lower_expression(fb, binop.rhs)
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
 		result := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Div{mode = mode, dest = result, lhs = lhs, rhs = rhs})
+		// TODO: half-even rounding for decimal division
 		return mir.Temp{id = result.id}
 
 	case .Truncate_Divide:
-		lhs := _lower_expression(fb, binop.lhs)
-		rhs := _lower_expression(fb, binop.rhs)
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
 		result := _new_mut_tmp(fb, binop.type)
 		_append_ops(fb, mir.Div{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 
@@ -408,15 +447,14 @@ _lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 		return result
 
 	case .Remainder:
-		lhs := _lower_expression(fb, binop.lhs)
-		rhs := _lower_expression(fb, binop.rhs)
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
 		result := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Rem{mode = mode, dest = result, lhs = lhs, rhs = rhs})
+		// TODO: scale down decimal division and convert to the target machine type
 		return mir.Temp{id = result.id}
 
 	case .Modulo:
-		lhs := _lower_expression(fb, binop.lhs)
-		rhs := _lower_expression(fb, binop.rhs)
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
 		result := _new_mut_tmp(fb, binop.type)
 		_append_ops(fb, mir.Rem{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 
@@ -437,6 +475,7 @@ _lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 		)
 		_end_block(fb, mir.Jump{next = after}, negative)
 
+		// TODO: scale down decimal division and convert to the target machine type
 		fb.current_block_id = after
 		return result
 
@@ -469,6 +508,145 @@ _lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 	case .Power:
 	}
 	fmt.panicf("mir lowering not implemented for binop %s", common.BINARY_OP_STRINGS[binop.op])
+}
+
+_lower_binop_operands :: proc(
+	fb: ^Func_Builder,
+	binop: ^hir.Binop_Expr,
+) -> (
+	lhs, rhs: mir.Operand,
+	mode: mir.Arithmetic_Mode,
+) {
+
+	lhs_type, _, _ := hir.type_and_unit(binop.lhs)
+	rhs_type, _, _ := hir.type_and_unit(binop.rhs)
+	lhs = _lower_expression(fb, binop.lhs)
+	rhs = _lower_expression(fb, binop.rhs)
+
+	if ldec, rdec, ok := util.extract_pair(lhs_type, rhs_type, hir.Fixed_Decimal); ok {
+		lhs_mir_type := lower_type(fb.ctx, lhs_type)
+		rhs_mir_type := lower_type(fb.ctx, rhs_type)
+
+		common_dec: hir.Fixed_Decimal
+		common_type: mir.Primitive_Type
+		#partial switch binop.op {
+		case .Equal, .Not_Equal, .Less, .Less_Equal, .Greater, .Greater_Equal:
+			common_dec = hir.Fixed_Decimal {
+				digits = u8(
+					max(int(ldec.digits) - int(ldec.scale), int(rdec.digits) - int(rdec.scale)) +
+					int(max(ldec.scale, rdec.scale)),
+				),
+				scale  = max(ldec.scale, rdec.scale),
+			}
+			common_type = lower_type(fb.ctx, common_dec).(mir.Primitive_Type)
+		case:
+			common_dec = binop.type.(hir.Fixed_Decimal)
+			common_type = lower_type(fb.ctx, binop.type).(mir.Primitive_Type)
+		}
+		mode = {
+			type     = common_type,
+			overflow = .None,
+		}
+
+		if binop.op not_in CONVERT_AFTER_BINOPS {
+			if lhs_mir_type != common_type {
+				ltemp := _new_tmp(fb, common_dec)
+				_append_ops(fb, mir.Convert{dest = ltemp, value = lhs, type = common_type})
+				lhs = mir.Temp {
+					id = ltemp.id,
+				}
+			}
+
+			if rhs_mir_type != common_type {
+				rtemp := _new_tmp(fb, common_dec)
+				_append_ops(fb, mir.Convert{dest = rtemp, value = rhs, type = common_type})
+				rhs = mir.Temp {
+					id = rtemp.id,
+				}
+			}
+		}
+
+		#partial switch binop.op {
+		case .Multiply: // do not scale; intentionally blank
+		case .True_Divide, .Truncate_Divide:
+			// FIXME: the working type here might be too narrow
+			scale_delta := rdec.scale + common_dec.scale - ldec.scale
+			if scale_delta > 0 {
+				ltemp := _new_tmp(fb, common_dec)
+				_append_ops(
+					fb,
+					mir.Mul {
+						dest = ltemp,
+						lhs = lhs,
+						rhs = _power_of_ten(scale_delta, common_type),
+						mode = mode,
+					},
+				)
+				lhs = mir.Temp {
+					id = ltemp.id,
+				}
+			} else if scale_delta < 0 {
+				rtemp := _new_tmp(fb, common_dec)
+				_append_ops(
+					fb,
+					mir.Mul {
+						dest = rtemp,
+						lhs = rhs,
+						rhs = _power_of_ten(-scale_delta, common_type),
+						mode = mode,
+					},
+				)
+				rhs = mir.Temp {
+					id = rtemp.id,
+				}
+			}
+		case:
+			if ldec.scale < common_dec.scale {
+				ltemp := _new_tmp(fb, common_dec)
+				_append_ops(
+					fb,
+					mir.Mul {
+						dest = ltemp,
+						lhs = lhs,
+						rhs = _power_of_ten(common_dec.scale - ldec.scale, common_type),
+						mode = mode,
+					},
+				)
+				lhs = mir.Temp {
+					id = ltemp.id,
+				}
+			}
+
+			if rdec.scale < common_dec.scale {
+				rtemp := _new_tmp(fb, common_dec)
+				_append_ops(
+					fb,
+					mir.Mul {
+						dest = rtemp,
+						lhs = rhs,
+						rhs = _power_of_ten(common_dec.scale - rdec.scale, common_type),
+						mode = mode,
+					},
+				)
+				rhs = mir.Temp {
+					id = rtemp.id,
+				}
+			}
+		}
+	} else {
+		type, _, ok := hir.type_and_unit(binop.lhs)
+		assert(ok)
+		underlying := analysis.underlying_type(type).(hir.Type)
+		mode.type = lower_type(fb.ctx, underlying).(mir.Primitive_Type)
+		if hir_primitive, primitive_ok := underlying.(hir.Primitive_Type);
+		   primitive_ok && hir_primitive == .Int {
+			mode.overflow = .Panic
+		} else if analysis.is_integer(type) {
+			mode.overflow = .Wrap
+		}
+	}
+
+	return lhs, rhs, mode
 }
 
 _arithmetic_mode :: proc(fb: ^Func_Builder, input: hir.Expression) -> mir.Arithmetic_Mode {
@@ -534,8 +712,7 @@ _lower_binop_cond :: proc(
 	cond: ^hir.Binop_Expr,
 	true_block, false_block: mir.Block_ID,
 ) -> bool {
-	lhs := _lower_expression(fb, cond.lhs)
-	rhs := _lower_expression(fb, cond.rhs)
+	lhs, rhs, _ := _lower_binop_operands(fb, cond)
 
 	#partial switch cond.op {
 	case .Equal:
