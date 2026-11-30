@@ -29,8 +29,8 @@ Code :: enum {
 	Syntax_Error,
 	// A standalone semicolon forms an empty statement.
 	Empty_Statement,
-	// An import did not explicitly define its root
-	Rootless_Import,
+	// An import is basically syntactically valid but doesn't make sense
+	Malformed_Import,
 
 	// == Resolver diagnostics ==
 
@@ -52,6 +52,8 @@ Code :: enum {
 	Import_Conflict,
 	// An imported package or module cannot be loaded.
 	Import_Not_Found,
+	// Cannot find a library collection with the given name
+	Invalid_Library_Collection,
 
 	// == Semantic analysis diagnostics ==
 
@@ -243,10 +245,10 @@ CODE_METADATA := [Code]Code_Metadata {
 		default_level = .Notice,
 		summary = "A standalone semicolon forms an empty statement.",
 	},
-	.Rootless_Import = {
+	.Malformed_Import = {
 		origin = .Parser,
 		default_level = .Error,
-		summary = "An import did not explicitly define its root",
+		summary = "An import is basically syntactically valid but doesn't make sense",
 	},
 	// Resolver diagnostics
 	.Unresolved_Name = {
@@ -294,6 +296,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Resolution,
 		default_level = .Error,
 		summary = "An imported package or module cannot be loaded.",
+	},
+	.Invalid_Library_Collection = {
+		origin = .Resolution,
+		default_level = .Error,
+		summary = "Cannot find a library collection with the given name",
 	},
 	// Semantic analysis diagnostics
 	.Cyclical_Dependency = {

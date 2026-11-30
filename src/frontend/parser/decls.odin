@@ -152,37 +152,38 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 	}
 
 	root: ast.Import_Root
+	skip_slash := false
 	if m, ok := _match(ps, M.Identifier, Punctuation.DColon); ok {
 		root = _name(m[0])
-	} else if _just_match(ps, Punctuation.Slash) {
-		root = ast.Project_Root{}
-	} else if _just_match(ps, Punctuation.DDot, Punctuation.Slash) {
+		skip_slash = true
+	} else if _just_match(ps, Punctuation.DDot) {
 		ancestor := 1
-		for _just_match(ps, Punctuation.DDot, Punctuation.Slash) {
+		for _just_match(ps, Punctuation.Slash, Punctuation.DDot) {
 			ancestor += 1
 		}
 		root = ancestor
-	} else if _just_match(ps, Punctuation.Dot, Punctuation.Slash) {
+	} else if _just_match(ps, Punctuation.Dot) {
 		root = 0
+	} else if _would_match(ps, Punctuation.Slash) {
+		root = ast.Project_Root{}
 	}
 
 	path := make([dynamic]ast.Import_Path_Element)
-	for {
+	for skip_slash || _just_match(ps, Punctuation.Slash) {
+		skip_slash = false
 		if ident, ok := _match1(ps, Identifier); ok {
 			append(&path, {span = ident.span, pkg = ident.what})
 		} else if str, ok := _match1(ps, String); ok {
 			append(&path, {span = str.span, pkg = str.what.value})
+		} else if root == (ast.Project_Root{}) {
+			break
 		} else {
 			_error_here(ps, "expected an identifier or string here")
 			return nil
 		}
-
-		if !_just_match(ps, Punctuation.Slash) {
-			break
-		}
 	}
 
-	last_path_elem := path[len(path) - 1]
+	last_path_elem := path[len(path) - 1] if len(path) > 0 else {span = kw[0].span}
 
 	if !local_name_set {
 		if ident, ok := last_path_elem.pkg.(Identifier); ok {
@@ -190,16 +191,27 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 				span = last_path_elem.span,
 				id   = ident,
 			}
+		} else {
+			diag := diagnostics.emit(
+				.Malformed_Import,
+				last_path_elem.span,
+				"import name cannot be inferred",
+			)
+			diagnostics.note(
+				diag,
+				"the last path element needs to be an identifier to infer the import name",
+			)
+			ps.error_count += 1
 		}
 	}
 
 	if root == nil {
 		diag := diagnostics.emit(
-			.Rootless_Import,
+			.Malformed_Import,
 			common.merge_spans(path[0].span, last_path_elem.span),
 			"import does not have an explicit root",
 		)
-		diagnostics.note(
+		diagnostics.suggest(
 			diag,
 			"prefix with a collection name or use a leading /, ./, or ../ to make your intent clear",
 		)
@@ -209,10 +221,10 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 	shrink(&path)
 	imp := new(ast.Import)
 	imp^ = {
-		span       = common.merge_spans(kw[0].span, last_path_elem.span),
-		local_name = local_name,
-		root       = root,
-		path       = path[:],
+		span      = common.merge_spans(kw[0].span, last_path_elem.span),
+		namespace = local_name,
+		root      = root,
+		path      = path[:],
 	}
 
 	if _just_match(ps, Keyword.Using) {

@@ -182,7 +182,7 @@ File :: struct {
 }
 
 Import :: struct {
-	local_name: common.Name,
-	pkg:        ^Package,
-	use_names:  []common.Name,
+	namespace: common.Name,
+	pkg:       ^Package,
+	use_names: []common.Name,
 }

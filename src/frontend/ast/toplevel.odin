@@ -30,7 +30,7 @@ Top_Level_Declaration :: union {
 
 Import :: struct {
 	span:        Span,
-	local_name:  Name,
+	namespace:   Name,
 	root:        Import_Root,
 	path:        []Import_Path_Element,
 	using_names: []Name,

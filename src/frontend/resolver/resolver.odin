@@ -20,6 +20,7 @@ KERREK_FILE_EXTENSION :: ".krk"
 
 Resolver :: struct {
 	project_root:    string,
+	collections:     map[Identifier]string,
 	next_symbol_id:  common.Symbol_ID,
 	packages:        map[string]^Package,
 	loaded_packages: [dynamic]^Package,
@@ -56,6 +57,11 @@ init :: proc(res: ^Resolver, project_root := "") {
 		root, err := os.get_working_directory(res.allocator)
 		res.project_root = root if err == nil else "."
 	}
+
+	res.collections = make(map[Identifier]string, res.allocator)
+	exe_dir, _ := os.get_executable_directory(context.temp_allocator)
+	res.collections["core"], _ = filepath.join({exe_dir, "core"}, res.allocator)
+	res.collections["std"], _ = filepath.join({exe_dir, "std"}, res.allocator)
 }
 
 destroy :: proc(res: ^Resolver) {
@@ -123,8 +129,12 @@ load_package :: proc(
 }
 
 _load_file :: proc(res: ^Resolver, pkg: ^Package, path: string) -> (^File, Load_Error) {
-	abs_path, path_err := filepath.abs(path, context.temp_allocator)
-	if path_err != nil {
+	cleaned_path, clean_err := filepath.clean(path, context.temp_allocator)
+	if clean_err != nil {
+		return nil, .Other_OS_Error
+	}
+	abs_path, abs_err := filepath.abs(cleaned_path, context.temp_allocator)
+	if abs_err != nil {
 		return nil, .Other_OS_Error
 	}
 
@@ -147,73 +157,100 @@ _load_file :: proc(res: ^Resolver, pkg: ^Package, path: string) -> (^File, Load_
 	}
 	res.files[file_ast.source.file] = file
 
-	for decl in file_ast.declarations {
-		_add_global_symbol(res, file, decl)
-	}
-
-	for imp in file.imports {
-		panic("TODO")
-		/*
-		import_path, namespace, ok := _import_target(res, file, imp)
+	for imp in file_ast.imports {
+		import_path, ok := _import_target(res, file, imp)
 		if !ok {
 			continue
 		}
 
-		if previous, exists := module.imports[namespace]; exists {
+		if previous, exists := file.imports[imp.namespace.id]; exists {
 			diagnostics.emit(
 				.Import_Conflict,
 				imp.span,
 				"import of '%s' conflicts with existing import of '%s'",
-				import_path,
-				previous.file.source.file,
+				imp.namespace.id,
+				previous.namespace.id,
 			)
 		}
 
-		imported, import_err := require(res, import_path)
+		imported, import_err := load_package(res, import_path)
 		if import_err != .OK {
 			diagnostics.emit(
 				.Import_Not_Found,
 				imp.span,
-				"cannot load imported module '%s'",
+				"package not found at path '%s'",
 				import_path,
 			)
 			continue
 		}
-		module.imports[namespace] = imported
 
 		for used_name in imp.using_names {
-			if symbol := module_lookup_defined(imported, used_name.id); symbol != nil {
-				if previous := module_lookup(module, used_name.id); previous != nil {
-					diag := diagnostics.emit(
-						.Duplicate_Global,
-						used_name.span,
-						"imported name '%s' conflicts with an existing name",
-						used_name.id,
-					)
-					if previous_span, has_span := named_span(previous); has_span {
-						diagnostics.reference(
-							diag,
-							previous_span,
-							"'%s' was previously defined here",
-							used_name.id,
-						)
-					}
-				}
-				module.using_symbols[used_name.id] = symbol
-			} else {
+			if used_name.id not_in imported.defined_symbols {
 				diagnostics.emit(
 					.Unresolved_Name,
 					used_name.span,
-					"module '%s' does not define '%s'",
-					namespace,
+					"package '%s' does not define '%s'",
+					imp.namespace.id,
 					used_name.id,
 				)
 			}
 		}
-		*/
+
+		imp_symbol := new(Import, res.allocator)
+		imp_symbol^ = {
+			namespace = imp.namespace,
+			pkg       = imported,
+			use_names = imp.using_names,
+		}
+		file.imports[imp.namespace.id] = imp_symbol
+	}
+
+	for decl in file_ast.declarations {
+		_add_global_symbol(res, file, decl)
 	}
 
 	return file, .OK
+}
+
+_import_target :: proc(res: ^Resolver, from: ^File, imp: ^ast.Import) -> (string, bool) {
+	path_elems := make([dynamic]string, 0, len(imp.path), context.temp_allocator)
+	switch imp_root in imp.root {
+	case ast.Name:
+		if collection_root, ok := res.collections[imp_root.id]; ok {
+			append(&path_elems, collection_root)
+		} else {
+			diagnostics.emit(
+				.Invalid_Library_Collection,
+				imp_root.span,
+				"unknown library collection: '%s'",
+				imp_root.id,
+			)
+		}
+	case ast.Ancestor:
+		dir := filepath.dir(from.src.file)
+		for _ in 0 ..< imp_root {
+			dir = filepath.dir(dir)
+		}
+		append(&path_elems, dir)
+	case ast.Project_Root:
+		append(&path_elems, res.project_root)
+	case:
+		return "", false
+	}
+
+	for elem in imp.path {
+		switch dir in elem.pkg {
+		case string:
+			append(&path_elems, dir)
+		case common.Identifier:
+			append(&path_elems, string(dir))
+		}
+	}
+
+	path, err := filepath.join(path_elems[:], context.temp_allocator)
+	assert(err == nil)
+
+	return path, true
 }
 
 file_lookup :: proc(file: ^File, name: Identifier) -> Symbol {
@@ -311,7 +348,7 @@ _check_shadowing :: proc(file: ^File, name: ast.Name) -> enum {
 				"'%s' conflicts with an imported name in this file",
 				name.id,
 			)
-			diagnostics.reference(diag, ex.local_name.span, "'%s' was imported here")
+			diagnostics.reference(diag, ex.namespace.span, "'%s' was imported here")
 			return .Shadows_Import
 		case:
 			diag := diagnostics.emit(
@@ -371,7 +408,7 @@ _emit_namespace_error :: proc(field: ast.Name, base_name: Identifier, kind: stri
 symbol_name :: proc(named: Symbol) -> Identifier {
 	switch symbol in named {
 	case ^Import:
-		return symbol.local_name.id
+		return symbol.namespace.id
 	case ^Builtin:
 		return symbol.name
 	case ^Function:
@@ -412,7 +449,7 @@ span_of_name :: proc {
 symbol_span :: proc(named: Symbol) -> (common.Span, bool) {
 	switch symbol in named {
 	case ^Import:
-		return symbol.local_name.span, true
+		return symbol.namespace.span, true
 	case ^Builtin:
 		return {}, false
 	case ^Function:
@@ -491,16 +528,4 @@ expression_span :: proc(expr: ast.Expression) -> common.Span {
 	case:
 		return {}
 	}
-}
-
-_import_target :: proc(
-	res: ^Resolver,
-	from: ^File,
-	imp: ^ast.Import,
-) -> (
-	path: string,
-	namespace: Identifier,
-	ok: bool,
-) {
-	panic("TODO")
 }
