@@ -140,6 +140,102 @@ _const_or_var :: proc(
 	}
 }
 
+_import :: proc(ps: ^Parser_State) -> ^ast.Import {
+	kw, ok := _match(ps, Keyword.Import)
+	assert(ok)
+
+	local_name: ast.Name
+	local_name_set := false
+	if m, ok := _match(ps, M.Identifier, Punctuation.Assign); ok {
+		local_name = _name(m[0])
+		local_name_set = true
+	}
+
+	root: ast.Import_Root
+	if m, ok := _match(ps, M.Identifier, Punctuation.DColon); ok {
+		root = _name(m[0])
+	} else if _just_match(ps, Punctuation.Slash) {
+		root = ast.Project_Root{}
+	} else if _just_match(ps, Punctuation.DDot, Punctuation.Slash) {
+		ancestor := 1
+		for _just_match(ps, Punctuation.DDot, Punctuation.Slash) {
+			ancestor += 1
+		}
+		root = ancestor
+	} else if _just_match(ps, Punctuation.Dot, Punctuation.Slash) {
+		root = 0
+	}
+
+	path := make([dynamic]ast.Import_Path_Element)
+	for {
+		if ident, ok := _match1(ps, Identifier); ok {
+			append(&path, {span = ident.span, pkg = ident.what})
+		} else if str, ok := _match1(ps, String); ok {
+			append(&path, {span = str.span, pkg = str.what.value})
+		} else {
+			_error_here(ps, "expected an identifier or string here")
+			return nil
+		}
+
+		if !_just_match(ps, Punctuation.Slash) {
+			break
+		}
+	}
+
+	last_path_elem := path[len(path) - 1]
+
+	if !local_name_set {
+		if ident, ok := last_path_elem.pkg.(Identifier); ok {
+			local_name = {
+				span = last_path_elem.span,
+				id   = ident,
+			}
+		}
+	}
+
+	if root == nil {
+		diag := diagnostics.emit(
+			.Rootless_Import,
+			common.merge_spans(path[0].span, last_path_elem.span),
+			"import does not have an explicit root",
+		)
+		diagnostics.note(
+			diag,
+			"prefix with a collection name or use a leading /, ./, or ../ to make your intent clear",
+		)
+		ps.error_count += 1
+	}
+
+	shrink(&path)
+	imp := new(ast.Import)
+	imp^ = {
+		span       = common.merge_spans(kw[0].span, last_path_elem.span),
+		local_name = local_name,
+		root       = root,
+		path       = path[:],
+	}
+
+	if _just_match(ps, Keyword.Using) {
+		usings := make([dynamic]ast.Name)
+		for {
+			if ident, ok := _match1(ps, Identifier); ok {
+				append(&usings, _name(ident))
+			} else {
+				_error_here(ps, "expected an identifier here")
+				return nil
+			}
+
+			if !_just_match(ps, Punctuation.Comma) {
+				break
+			}
+		}
+
+		imp.using_names = usings[:]
+	}
+
+	return imp
+}
+
 _unit_conversion :: proc(ps: ^Parser_State) -> ^ast.Unit_Conversion_Def {
 	direction: ast.Conversion_Direction
 	direction_tok: lexer.Token

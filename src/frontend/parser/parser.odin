@@ -149,10 +149,17 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 	switch tok.what {
 	case Punctuation.At:
 		anno := _annotation(ps)
-		if anno == nil {
+		if anno != nil {
 			_attempt_recovery(ps)
 		}
 		return anno, true
+
+	case Keyword.Import:
+		imp := _import(ps)
+		_end_of_statement(ps)
+		if imp != nil {
+			return imp, true
+		}
 
 	case Keyword.Type:
 		panic("not implemented")

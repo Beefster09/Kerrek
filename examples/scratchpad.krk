@@ -1,3 +1,4 @@
+import std::fmt;
 
 unit meter {
 	to kilometer: / 1000;

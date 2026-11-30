@@ -29,6 +29,8 @@ Code :: enum {
 	Syntax_Error,
 	// A standalone semicolon forms an empty statement.
 	Empty_Statement,
+	// An import did not explicitly define its root
+	Rootless_Import,
 
 	// == Resolver diagnostics ==
 
@@ -240,6 +242,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Parser,
 		default_level = .Notice,
 		summary = "A standalone semicolon forms an empty statement.",
+	},
+	.Rootless_Import = {
+		origin = .Parser,
+		default_level = .Error,
+		summary = "An import did not explicitly define its root",
 	},
 	// Resolver diagnostics
 	.Unresolved_Name = {

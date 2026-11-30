@@ -30,20 +30,28 @@ Top_Level_Declaration :: union {
 
 Import :: struct {
 	span:        Span,
-	collection:  common.Identifier, // empty string = internal import, nonempty = use that collection
+	local_name:  Name,
+	root:        Import_Root,
 	path:        []Import_Path_Element,
 	using_names: []Name,
-	// how many levels to go up for a relative import:
-	// 0 means from current directory
-	// 1+ means traverse that many levels up
-	// -1 means the path is absolute
-	relative_up: int,
 	annotations: []^Annotation,
 }
 
-Import_Path_Element :: union #no_nil {
-	string,
-	common.Identifier,
+Import_Root :: union {
+	Name, // collection
+	Ancestor, // number of parent directories up
+	Project_Root, // leading / i.e. absolute from project root
+}
+
+Project_Root :: struct {}
+Ancestor :: int
+
+Import_Path_Element :: struct {
+	span: Span,
+	pkg:  union {
+		string,
+		common.Identifier,
+	},
 }
 
 Constant_Def :: struct {
