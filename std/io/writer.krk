@@ -1,0 +1,5 @@
+
+
+interface Writer(T) {
+	func write(self: ^T, data: []byte);
+}

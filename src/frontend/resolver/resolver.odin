@@ -120,9 +120,26 @@ load_package :: proc(
 		dir_iter := os.read_directory_iterator_create(fd)
 		defer os.read_directory_iterator_destroy(&dir_iter)
 
+		pkg_files := make([dynamic]^File, res.allocator)
+		load_errs := make([dynamic]Load_Error, context.temp_allocator)
+
 		for entry, _ in os.read_directory_iterator(&dir_iter) {
-			// TODO
+			if filepath.ext(entry.name) == KERREK_FILE_EXTENSION {
+				file, err := _load_file(res, pkg, entry.fullpath)
+				if err == nil {
+					append(&pkg_files, file)
+				} else {
+					append(&load_errs, err)
+				}
+			}
 		}
+
+		if len(load_errs) > 0 {
+			// TODO: multi-error for loading
+			return nil, load_errs[0]
+		}
+
+		pkg.files = pkg_files[:]
 	}
 
 	return pkg, .OK
@@ -144,6 +161,7 @@ _load_file :: proc(res: ^Resolver, pkg: ^Package, path: string) -> (^File, Load_
 
 	file_ast, parse_err := parser.parse(abs_path)
 	if parse_err != .OK {
+		fmt.eprintln(parse_err)
 		return nil, .Syntax_Error
 	}
 
@@ -178,8 +196,9 @@ _load_file :: proc(res: ^Resolver, pkg: ^Package, path: string) -> (^File, Load_
 			diagnostics.emit(
 				.Import_Not_Found,
 				imp.span,
-				"package not found at path '%s'",
+				"cannot load package at '%s' (%s)",
 				import_path,
+				import_err,
 			)
 			continue
 		}

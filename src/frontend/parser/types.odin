@@ -31,10 +31,10 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 		typ = _pointer_type(ps)
 
 	case Punctuation.LSquare:
-		panic("TODO")
+		panic("TODO: arrays")
 
 	case Keyword.Map:
-		panic("TODO")
+		panic("TODO: maps")
 
 	case Punctuation.Question:
 		question, _ := _pop(ps)

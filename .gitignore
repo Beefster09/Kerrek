@@ -222,4 +222,5 @@ examples/*.c
 /units
 /kerrek
 /*.bin
-*.sublime-*
+*.sublime-project
+*.sublime-workspace

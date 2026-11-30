@@ -1,0 +1,86 @@
+%YAML 1.2
+---
+name: Kerrek
+file_extensions:
+  - krk
+scope: source.kerrek
+comments:
+  line_comment: '\\\\'
+contexts:
+  main:
+    - match: '\\\\'
+      scope: punctuation.definition.comment
+      push: line_comment
+    - match: '\b(import)\b'
+      scope: keyword.import.kerrek
+    - match: '\b(if|else|loop|while|step|in|continue|break|return|fail|recover|defer|where|with)\b'
+      scope: keyword.control.kerrek
+    - match: '\b(using|let|const|type|enum|map|struct|interface|impl|func|unit|per|to|from|fact|capability|requires|annotation)\b'
+      scope: keyword.other.kerrek
+    - match: '\b(nil|zero|true|false|context)\b'
+      scope: constant.language.kerrek
+    - match: '\b(reinterpret|as|is_not|is|and|or|not|mod)\b'
+      scope: keyword.operator.word.kerrek
+    - match: '\b(future|owned|shared|weak)\b'
+      scope: storage.modifier.kerrek
+    - match: '`\S+`|\b\w+\b'
+      scope: identifier.kerrek
+    - match: '"""'
+      scope: punctuation.definition.string.begin.kerrek
+      push: multiline_string
+    - match: '\\"'
+      scope: punctuation.definition.string.begin.kerrek
+      push: literal_string
+    - match: '"'
+      scope: punctuation.definition.string.begin.kerrek
+      push: normal_string
+    - match: "'"
+      scope: punctuation.definition.string.begin.kerrek
+      push: rune_literal
+
+  line_comment:
+    - meta_scope: comment.line.kerrek
+    - match: '$'
+      pop: true
+
+  literal_string:
+    - meta_scope: string.quoted.double.kerrek
+    - match: '"'
+      scope: punctuation.definition.string.end.kerrek
+      pop: true
+
+  multiline_string:
+    - meta_scope: string.quoted.double.kerrek
+    - match: '\\(?:[0ntrabe"''\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{6})'
+      scope: constant.character.escape.kerrek
+    - match: '"""'
+      scope: punctuation.definition.string.end.kerrek
+      pop: true
+    - match: '\\.'
+      scope: invalid.illegal.escape.kerrek
+
+  normal_string:
+    - meta_scope: string.quoted.double.kerrek
+    - match: '\\(?:[0ntrabe"''\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{6})'
+      scope: constant.character.escape.kerrek
+    - match: '"'
+      scope: punctuation.definition.string.end.kerrek
+      pop: true
+    - match: '\\.'
+      scope: invalid.illegal.escape.kerrek
+    - match: '\n'
+      scope: invalid.newline.kerrek
+      pop: true
+
+  rune_literal:
+    - meta_scope: constant.character.kerrek
+    - match: "'"
+      scope: punctuation.definition.string.end.kerrek
+      pop: true
+    - match: '\\(?:[0ntrabe"''\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{6})'
+      scope: constant.character.escape.kerrek
+    - match: '\\.'
+      scope: invalid.illegal.escape.kerrek
+    - match: '\n'
+      scope: invalid.newline.kerrek
+      pop: true
