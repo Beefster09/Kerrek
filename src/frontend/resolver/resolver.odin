@@ -1,5 +1,6 @@
 package resolver
 
+import "base:builtin"
 import "base:intrinsics"
 import "base:runtime"
 import "core:fmt"
@@ -176,7 +177,7 @@ _load_file :: proc(res: ^Resolver, pkg: ^Package, path: string) -> (^File, Load_
 	res.files[file_ast.source.file] = file
 
 	for imp in file_ast.imports {
-		import_path, ok := _import_target(res, file, imp)
+		import_path, core_ns, ok := _import_target(res, file, imp)
 		if !ok {
 			continue
 		}
@@ -193,14 +194,28 @@ _load_file :: proc(res: ^Resolver, pkg: ^Package, path: string) -> (^File, Load_
 
 		imported, import_err := load_package(res, import_path)
 		if import_err != .OK {
-			diagnostics.emit(
-				.Import_Not_Found,
-				imp.span,
-				"cannot load package at '%s' (%s)",
-				import_path,
-				import_err,
-			)
-			continue
+			if core_ns == NOT_A_BUILTIN {
+				diagnostics.emit(
+					.Import_Not_Found,
+					imp.span,
+					"cannot load package at '%s' (%s)",
+					import_path,
+					import_err,
+				)
+				continue
+			} else {
+				imported = new(Package, res.allocator)
+				imported^ = {
+					name            = BUILTIN_NAMESPACE_PACKAGES[core_ns].name,
+					defined_symbols = make(map[Identifier]Symbol),
+				}
+			}
+		}
+
+		if core_ns != NOT_A_BUILTIN {
+			for name, builtin in _builtins[core_ns] {
+				imported.defined_symbols[name] = builtin
+			}
 		}
 
 		for used_name in imp.using_names {
@@ -231,10 +246,22 @@ _load_file :: proc(res: ^Resolver, pkg: ^Package, path: string) -> (^File, Load_
 	return file, .OK
 }
 
-_import_target :: proc(res: ^Resolver, from: ^File, imp: ^ast.Import) -> (string, bool) {
+_import_target :: proc(
+	res: ^Resolver,
+	from: ^File,
+	imp: ^ast.Import,
+) -> (
+	dir_path: string,
+	special: Builtin_Namespace,
+	all_ok: bool,
+) {
+	special = NOT_A_BUILTIN
+
 	path_elems := make([dynamic]string, 0, len(imp.path), context.temp_allocator)
+	is_core := false
 	switch imp_root in imp.root {
 	case ast.Name:
+		is_core = imp_root.id == "core"
 		if collection_root, ok := res.collections[imp_root.id]; ok {
 			append(&path_elems, collection_root)
 		} else {
@@ -254,7 +281,7 @@ _import_target :: proc(res: ^Resolver, from: ^File, imp: ^ast.Import) -> (string
 	case ast.Project_Root:
 		append(&path_elems, res.project_root)
 	case:
-		return "", false
+		return "", NOT_A_BUILTIN, false
 	}
 
 	for elem in imp.path {
@@ -269,7 +296,19 @@ _import_target :: proc(res: ^Resolver, from: ^File, imp: ^ast.Import) -> (string
 	path, err := filepath.join(path_elems[:], context.temp_allocator)
 	assert(err == nil)
 
-	return path, true
+	if is_core {
+		pkg_path, err := filepath.join(path_elems[1:], context.temp_allocator)
+		assert(err == nil)
+
+		for pkg, namespace in BUILTIN_NAMESPACE_PACKAGES {
+			if pkg_path == pkg.path {
+				special = namespace
+				break
+			}
+		}
+	}
+
+	return path, special, true
 }
 
 file_lookup :: proc(file: ^File, name: Identifier) -> Symbol {

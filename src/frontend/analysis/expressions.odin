@@ -359,6 +359,7 @@ _eval_name_expr :: proc(
 			}
 			panic("could not resolve primitive type")
 		case .Parametric_Type:
+		case .Variable:
 		case .Function:
 		case .Annotation:
 			diag := diagnostics.emit(

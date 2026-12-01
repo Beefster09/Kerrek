@@ -129,8 +129,8 @@ lookup :: proc(scope: Scope, name: Identifier) -> Symbol {
 		}
 	}
 
-	if name in _builtins_prelude {
-		return _builtins_prelude[name]
+	if name in _builtins[.Prelude] {
+		return _builtins[.Prelude][name]
 	}
 
 	return nil

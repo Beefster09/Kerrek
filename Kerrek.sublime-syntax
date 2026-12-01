@@ -25,7 +25,7 @@ contexts:
       scope: storage.modifier.kerrek
     - match: '\b(nil|zero|true|false|context)\b'
       scope: constant.language.kerrek
-    - match: '\b(Int(128|64|32|16|8)?|UInt(128|64|32|16|8)|Real(64|32|16)|Decimal|Boolean|String|Rune)\b'
+    - match: '\b(Int(128|64|32|16|8)?|UInt(128|64|32|16|8)|Real(64|32|16)|Decimal|Byte|Boolean|String|Rune)\b'
       scope: storage.type.builtin.kerrek
     - match: '`\S+`|\b[\w_]+\b'
       scope: identifier.kerrek

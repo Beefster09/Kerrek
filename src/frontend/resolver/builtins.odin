@@ -13,19 +13,34 @@ Builtin :: struct {
 Builtin_Kind :: enum {
 	Primitive_Type,
 	Parametric_Type,
+	Variable,
 	Function,
 	Annotation,
 }
 
 Builtin_Namespace :: enum {
-	Prelude,
+	Prelude = 0,
+	Unsafe,
 	Floats,
 	RTTI,
 	SIMD,
+	CLib,
 }
-
+NOT_A_BUILTIN :: Builtin_Namespace(-1)
 
 FIRST_USER_SYMBOL_ID :: 10_000
+
+BUILTIN_NAMESPACE_PACKAGES := [Builtin_Namespace]struct {
+	path: string,
+	name: Identifier,
+} {
+	.Prelude = {"builtins", "builtins"},
+	.Unsafe  = {"unsafe", "unsafe"},
+	.Floats  = {"floats", "floats"},
+	.RTTI    = {"rtti", "rtti"},
+	.SIMD    = {"simd", "simd"},
+	.CLib    = {"bootstrap/clib", "clib"},
+}
 
 // Builtin symbol IDs are assigned from declaration order by initialize. This
 // keeps them deterministic without requiring each builtin to maintain its own
@@ -51,8 +66,9 @@ BUILTINS := [?]Builtin {
 	{name = "String", kind = .Primitive_Type},
 	{name = "Rune", kind = .Primitive_Type},
 	{name = "Byte", kind = .Primitive_Type},
-	{name = "TypeID", kind = .Primitive_Type},
+	{name = "TypeID", kind = .Primitive_Type, namespace = .RTTI},
 	{name = "Any", kind = .Primitive_Type, namespace = .RTTI},
+	{name = "Pointer", kind = .Parametric_Type, namespace = .Unsafe},
 	// Annotations.
 	{name = "doc", kind = .Annotation},
 	{name = "backing", kind = .Annotation},
@@ -67,14 +83,21 @@ BUILTINS := [?]Builtin {
 	{name = "owned_deep_clone", kind = .Function},
 	{name = "shared_shallow_clone", kind = .Function},
 	{name = "shared_deep_clone", kind = .Function},
+
+	// CLib
+	{namespace = .CLib, name = "FILE", kind = .Primitive_Type},
+	{namespace = .CLib, name = "stdout", kind = .Variable},
+	{namespace = .CLib, name = "stderr", kind = .Variable},
+	{namespace = .CLib, name = "stdin", kind = .Variable},
+	{namespace = .CLib, name = "fwrite", kind = .Function},
 }
 
-_builtins_prelude: map[Identifier]^Builtin
-_builtins_other: map[Identifier]^Builtin
+_builtins: [Builtin_Namespace]map[Identifier]^Builtin
 
 initialize :: proc() {
-	_builtins_prelude = make(map[Identifier]^Builtin)
-	_builtins_other = make(map[Identifier]^Builtin)
+	for &b in _builtins {
+		b = make(map[Identifier]^Builtin)
+	}
 
 	for &builtin, index in BUILTINS {
 		builtin.id = Symbol_ID(index + 1)
@@ -85,26 +108,18 @@ initialize :: proc() {
 			builtin.id,
 		)
 
-		if builtin.namespace == .Prelude {
-			fmt.assertf(
-				builtin.name not_in _builtins_prelude,
-				"duplicate prelude builtin name %q",
-				builtin.name,
-			)
-			_builtins_prelude[builtin.name] = &builtin
-		} else {
-			fmt.assertf(
-				builtin.name not_in _builtins_other,
-				"duplicate non-prelude builtin name %q",
-				builtin.name,
-			)
-			_builtins_other[builtin.name] = &builtin
-		}
+		fmt.assertf(
+			builtin.name not_in _builtins[builtin.namespace],
+			"duplicate %s builtin name %q",
+			builtin.namespace,
+			builtin.name,
+		)
+		_builtins[builtin.namespace][builtin.name] = &builtin
 	}
 }
 
 builtin_lookup :: proc(name: Identifier) -> Symbol {
-	if builtin, ok := _builtins_prelude[name]; ok {
+	if builtin, ok := _builtins[.Prelude][name]; ok {
 		return builtin
 	}
 	return nil
