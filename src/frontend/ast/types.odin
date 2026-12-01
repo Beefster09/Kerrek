@@ -31,6 +31,9 @@ Type_Expression :: union {
 	^Generic_Type,
 	^Optional_Type,
 	^Pointer_Type,
+	^Static_Array_Type,
+	^Dynamic_Array_Type,
+	^View_Type,
 	^Type_With_Tags,
 }
 
@@ -45,6 +48,12 @@ type_span :: proc(type: Type_Expression) -> Span {
 	case ^Optional_Type:
 		return type.span
 	case ^Pointer_Type:
+		return type.span
+	case ^Static_Array_Type:
+		return type.span
+	case ^Dynamic_Array_Type:
+		return type.span
+	case ^View_Type:
 		return type.span
 	case ^Type_With_Tags:
 		return type.span
@@ -79,6 +88,24 @@ Pointer_Type :: struct {
 	span:      Span,
 	to:        Type_Expression,
 	ownership: common.Pointer_Ownership,
+}
+
+Static_Array_Type :: struct {
+	span:  Span,
+	elem:  Type_Expression,
+	shape: []Expression,
+}
+
+Dynamic_Array_Type :: struct {
+	span: Span,
+	elem: Type_Expression,
+}
+
+View_Type :: struct {
+	span:       Span,
+	elem:       Type_Expression,
+	dimensions: Expression,
+	ownership:  common.Pointer_Ownership,
 }
 
 Type_With_Tags :: struct {

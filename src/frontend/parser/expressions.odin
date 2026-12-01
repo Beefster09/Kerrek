@@ -159,12 +159,23 @@ _arg_list :: proc(ps: ^Parser_State) -> ([]ast.Argument, common.Span, bool) {
 
 	args := make([dynamic]ast.Argument)
 	for (_peek(ps) or_else {}).what != Punctuation.RParen {
+		name: Maybe(ast.Name)
+		if m, ok := _match(ps, M.Identifier, Punctuation.Assign); ok {
+			name = _name(m[0])
+		}
+
 		expr := _expr(ps)
 		if expr == nil {
 			_error_here(ps, "expected an expression here")
 			return nil, {}, false
 		}
-		append(&args, ast.Argument{ast.expression_span(expr), nil, expr})
+
+		span := ast.expression_span(expr)
+		if n, ok := name.?; ok {
+			span = common.merge_spans(n.span, span)
+		}
+
+		append(&args, ast.Argument{span, name, expr})
 
 		if !_just_match(ps, Punctuation.Comma) {
 			if (_peek(ps) or_else {}).what != Punctuation.RParen {
@@ -178,6 +189,30 @@ _arg_list :: proc(ps: ^Parser_State) -> ([]ast.Argument, common.Span, bool) {
 	shrink(&args)
 
 	return args[:], common.merge_spans(lparen[0].span, rparen[0].span), true
+}
+
+
+_expr_list :: proc(ps: ^Parser_State, end: union {
+		Punctuation,
+		Keyword,
+		Directive,
+	}) -> ([]ast.Expression, bool) {
+	exprs := make([dynamic]ast.Expression)
+	for !_would_match(ps, end) {
+		expr := _expr(ps)
+		if expr == nil {
+			_error_here(ps, "expected an expression here")
+			return nil, false
+		}
+		append(&exprs, expr)
+
+		if !_just_match(ps, Punctuation.Comma) {
+			break
+		}
+	}
+	shrink(&exprs)
+
+	return exprs[:], true
 }
 
 

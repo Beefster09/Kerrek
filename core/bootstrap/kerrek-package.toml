@@ -1,0 +1,7 @@
+[metadata]
+has_intrinsics = true
+description = """
+	This package exists for the purposes of getting to the first useful program sooner
+
+	It will eventually disappear, and parts of it are likely to move into other parts of core or std
+"""

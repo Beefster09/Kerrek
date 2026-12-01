@@ -1,6 +1,7 @@
 package parser
 
 import "../../common"
+import "../../common/exact"
 import "../ast"
 import "../diagnostics"
 
@@ -31,7 +32,7 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 		typ = _pointer_type(ps)
 
 	case Punctuation.LSquare:
-		panic("TODO: arrays")
+		typ = _array_type(ps)
 
 	case Keyword.Map:
 		panic("TODO: maps")
@@ -127,6 +128,144 @@ _type_atom :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 	return simple
 }
 
+_array_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
+	lsq, _ := _match(ps, Punctuation.LSquare)
+	assert(lsq != nil)
+
+	tok := _pop(ps) or_else {}
+
+	view_dims: ast.Expression
+	view_ownership: common.Pointer_Ownership
+	_implicit_one :: proc(ps: ^Parser_State, span: common.Span) -> ast.Expression {
+		one := new(ast.Scalar_Literal_Expr)
+		one^ = {
+			span   = span,
+			value  = exact.RAT_ONE,
+			format = .Decimal_Integer,
+		}
+		return one
+	}
+
+	switch tok.what {
+	case Punctuation.Hash:
+		view_dims = _expr(ps)
+		if view_dims == nil {
+			_error_here(ps, "expected expression for view dimensions here")
+			return nil
+		}
+
+		if _just_match(ps, Punctuation.Semicolon) {
+			tok = _pop(ps) or_else {}
+			switch tok.what {
+			case Keyword.Owned:
+				view_ownership = .Owned
+
+			case Keyword.Shared:
+				view_ownership = .Shared
+
+			case Keyword.Weak:
+				view_ownership = .Weak
+
+			case:
+				diag := _error_here(ps, "expected view ownership keyword here")
+				diagnostics.suggest(diag, "define as owned, shared, or weak")
+			}
+		}
+		if !_just_match(ps, Punctuation.RSquare) {
+			_error_here(ps, "expected ']' here")
+			return nil
+		}
+
+	case Punctuation.RSquare:
+		view_dims = _implicit_one(ps, common.collapse_span(tok.span))
+		view_ownership = .Borrow
+
+	case Keyword.Owned:
+		if !_just_match(ps, Punctuation.RSquare) {
+			_error_here(ps, "expected ']' here")
+			return nil
+		}
+
+		view_dims = _implicit_one(ps, common.collapse_span(tok.span))
+		view_ownership = .Owned
+
+	case Keyword.Shared:
+		if !_just_match(ps, Punctuation.RSquare) {
+			_error_here(ps, "expected ']' here")
+			return nil
+		}
+
+		view_dims = _implicit_one(ps, common.collapse_span(tok.span))
+		view_ownership = .Shared
+
+	case Keyword.Weak:
+		if !_just_match(ps, Punctuation.RSquare) {
+			_error_here(ps, "expected ']' here")
+			return nil
+		}
+
+		view_dims = _implicit_one(ps, common.collapse_span(tok.span))
+		view_ownership = .Weak
+
+	case Keyword.Dynamic:
+		if !_just_match(ps, Punctuation.RSquare) {
+			_error_here(ps, "expected ']' here")
+			return nil
+		}
+
+		elem := _type_expr(ps)
+		if elem == nil {
+			return nil
+		}
+
+		dyn_array := new(ast.Dynamic_Array_Type)
+		dyn_array^ = {
+			span = common.merge_spans(lsq[0].span, ast.span(elem)),
+			elem = elem,
+		}
+		return dyn_array
+
+	case:
+		ps.cur_token -= 1
+		dims, ok := _expr_list(ps, Punctuation.RSquare)
+		if !ok {
+			return nil
+		}
+		if !_just_match(ps, Punctuation.RSquare) {
+			_error_here(ps, "expected ']' here")
+			return nil
+		}
+
+		elem := _type_expr(ps)
+		if elem == nil {
+			return nil
+		}
+
+		static_array := new(ast.Static_Array_Type)
+		static_array^ = {
+			span  = common.merge_spans(lsq[0].span, ast.span(elem)),
+			elem  = elem,
+			shape = dims,
+		}
+		return static_array
+	}
+
+	// common view logic
+	elem := _type_expr(ps)
+	if elem == nil {
+		return nil
+	}
+
+	view := new(ast.View_Type)
+	view^ = {
+		span       = common.merge_spans(lsq[0].span, ast.span(elem)),
+		elem       = elem,
+		dimensions = view_dims,
+		ownership  = view_ownership,
+	}
+	return view
+}
+
 _pointer_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 	prefix, ok := _pop(ps)
 	if !ok {
@@ -150,7 +289,7 @@ _pointer_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 
 	to := _type_expr(ps)
 	if to == nil {
-		_error_here(ps, "pointer type must point to something")
+		_error_here(ps, "type_expected_here")
 		return nil
 	}
 
@@ -164,25 +303,7 @@ _pointer_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 }
 
 
-_type_span :: proc "contextless" (typ: ast.Type_Expression) -> ast.Span {
-	switch node in typ {
-	case ^ast.Simple_Type:
-		return node.span
-	case ^ast.Type_With_Args:
-		return node.span
-	case ^ast.Generic_Type:
-		return node.span
-	case ^ast.Optional_Type:
-		return node.span
-	case ^ast.Pointer_Type:
-		return node.span
-	case ^ast.Type_With_Tags:
-		return node.span
-	case nil:
-		return {}
-	}
-	return {}
-}
+_type_span :: ast.type_span
 
 
 _set_type_span :: proc "contextless" (typ: ast.Type_Expression, span: ast.Span) {
@@ -196,6 +317,12 @@ _set_type_span :: proc "contextless" (typ: ast.Type_Expression, span: ast.Span) 
 	case ^ast.Optional_Type:
 		node.span = span
 	case ^ast.Pointer_Type:
+		node.span = span
+	case ^ast.Static_Array_Type:
+		node.span = span
+	case ^ast.Dynamic_Array_Type:
+		node.span = span
+	case ^ast.View_Type:
 		node.span = span
 	case ^ast.Type_With_Tags:
 		node.span = span

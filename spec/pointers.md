@@ -36,7 +36,7 @@ Borrow pointers may not outlive the scope they were assigned from.
 
 ## `unsafe.Pointer`
 
-Unsafe pointers are exposed via the package `intrinsics:unsafe` and are fully parameterized types so that they can point to any concrete type. That package additionally exposes RawPtr, which is roughly equivalent to a `void*` in C.
+Unsafe pointers are exposed via the package `core::unsafe` and are fully parameterized types so that they can point to any concrete type. That package additionally exposes `RawPtr`, which is roughly equivalent to a `void*` in C.
 
 These pointers primarily exist for C interop and make no promises about lifetime or validity.
 

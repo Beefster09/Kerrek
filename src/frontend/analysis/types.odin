@@ -221,6 +221,15 @@ build_type :: proc(
 		}
 		return pointer, true
 
+	case ^ast.Static_Array_Type:
+		panic("TODO: static arrays")
+
+	case ^ast.Dynamic_Array_Type:
+		panic("TODO: dynamic arrays")
+
+	case ^ast.View_Type:
+		panic("TODO: views")
+
 	case ^ast.Type_With_Tags:
 		base, ok := build_type(ts, node.base, scope)
 		if !ok {

@@ -1,0 +1,5 @@
+[metadata]
+has_intrinsics = true
+description = """
+	This package is simply an import path for calling functions from the c library
+"""

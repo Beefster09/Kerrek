@@ -1,5 +1,10 @@
+import core::unsafe;
+import core::bootstrap/clib;
 
+\\ interface Writer(T) {
+\\ 	func write(self: ^T, data: []Byte);
+\\ }
 
-interface Writer(T) {
-	func write(self: ^T, data: []byte);
+func stdout_write(data: []Byte) {
+
 }
