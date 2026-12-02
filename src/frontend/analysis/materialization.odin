@@ -211,14 +211,18 @@ _materialize_primitive :: proc(prim: hir.Primitive_Type, value: exact.Rat) -> (h
 	case .UInt8, .Byte:
 		return _materialize_int(value, u8)
 
-	case .Boolean, .String, .Type, .Any:
+	case .AnyDecimal:
+		panic("TODO: materializing into AnyDecimal")
+
+	case .Boolean, .String, .TypeID, .Any:
 		return nil, false
 	}
 
 	unreachable()
 }
 
-_materialize_int :: proc(value: exact.Rat, $I: typeid) -> (hir.Value, bool) {
+_materialize_int :: exact.to_int
+/*#inline proc(value: exact.Rat, $I: typeid) -> (hir.Value, bool) {
 	// ASSUMPTION: rationals going through normal compiler machinery would have already been
 	// reduced by the time we get here, so checking if the denominator is 1 is sufficient
 	if !exact.is_one(value.denominator) {
@@ -259,3 +263,4 @@ _materialize_int :: proc(value: exact.Rat, $I: typeid) -> (hir.Value, bool) {
 
 	return nil, false
 }
+*/

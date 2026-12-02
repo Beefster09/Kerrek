@@ -158,7 +158,7 @@ _one :: proc(fb: ^Func_Builder, t: hir.Type) -> mir.Operand {
 			return mir.Constant(f16(1))
 		case .Boolean:
 			return mir.Constant(true)
-		case .Int, .String, .Rune, .Byte, .Type, .Any:
+		case .Int, .String, .Rune, .Byte, .TypeID, .Any, .AnyDecimal:
 		}
 	}
 	fmt.panicf("unsupported type for one: %s", t)

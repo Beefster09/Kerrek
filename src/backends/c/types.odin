@@ -23,6 +23,7 @@ C_PRIMITIVES := [mir.Primitive_Type]string {
 	.Real16  = "KReal16",
 	.Boolean = "bool",
 	.String  = "KString",
+	.RawPtr  = "void*",
 }
 
 _write_types :: proc(b: ^Backend, module: ^mir.Module) {}

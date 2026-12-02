@@ -179,6 +179,8 @@ Code :: enum {
 	Invalid_Assign_Destination,
 	// A rhs expression is not assignable to its corresponding lhs expression
 	Assignment_Type_Mismatch,
+	// A fixed array has an invalid shape
+	Invalid_Array_Shape,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -607,6 +609,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "A rhs expression is not assignable to its corresponding lhs expression",
+	},
+	.Invalid_Array_Shape = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "A fixed array has an invalid shape",
 	},
 	// MISC
 	.Not_Implemented = {

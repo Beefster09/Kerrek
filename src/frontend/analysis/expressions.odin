@@ -430,7 +430,7 @@ _eval_callish_expr :: proc(
 	case ^hir.Func_Type:
 		return _build_func_call(ts, callish.span, callee, type, arg_exprs)
 	case hir.Primitive_Type:
-		if comptime_known_type, ok := callee.(hir.Type); ok && type == .Type {
+		if comptime_known_type, ok := callee.(hir.Type); ok && type == .TypeID {
 			if len(arg_exprs) != 1 {
 				diagnostics.emit(
 					.Call_Arity_Mismatch,
@@ -601,7 +601,8 @@ _primitive_zero :: proc(type: Comptime_Type) -> common.Primitive_Value {
 			     .UInt8,
 			     .Real64,
 			     .Real32,
-			     .Real16:
+			     .Real16,
+			     .AnyDecimal:
 				return exact.RAT_ZERO
 			case .Rune:
 				return rune(0)
@@ -614,7 +615,7 @@ _primitive_zero :: proc(type: Comptime_Type) -> common.Primitive_Value {
 
 			case .Any:
 				return Untyped_Nil{}
-			case .Type:
+			case .TypeID:
 				panic("_primitive_zero(...) should only be called with zeroable types")
 			}
 		case ^hir.Pointer_Type, ^hir.Optional_Type:

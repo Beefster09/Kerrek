@@ -32,6 +32,7 @@ PRIMITIVE_TYPE_METADATA := [hir.Primitive_Type]struct #all_or_none {
 		Unknown,
 		Float,
 		Integer,
+		Decimal,
 	},
 } {
 	.Int = {
@@ -221,14 +222,23 @@ PRIMITIVE_TYPE_METADATA := [hir.Primitive_Type]struct #all_or_none {
 		signedness = .Unsigned,
 		numeric_class = .Not_A_Number,
 	},
-	.Type = {
-		implicitly_to = {.Any},
+	.TypeID = {
+		implicitly_to = {.Any, .TypeID},
 		explicit_group = .Unconvertible,
 		size_bytes = -1,
 		significant_bits = -1,
 		decimal_digits = -1,
 		signedness = .Not_Applicable,
 		numeric_class = .Not_A_Number,
+	},
+	.AnyDecimal = {
+		implicitly_to = {.Any, .AnyDecimal},
+		explicit_group = .Unconvertible,
+		size_bytes = -1,
+		significant_bits = -1,
+		decimal_digits = -1,
+		signedness = .Signed,
+		numeric_class = .Decimal,
 	},
 	.Any = {
 		implicitly_to = {.Any},
@@ -404,13 +414,17 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 				     .Real32,
 				     .Real16,
 				     .Byte,
+				     .AnyDecimal,
 				     .Any:
 					return true
 
-				case .Boolean, .String, .Rune, .Type:
+				case .Boolean, .String, .Rune, .TypeID:
 					return false
 				}
 			case .Decimal:
+				if concrete == .AnyDecimal {
+					return true
+				}
 				// maybe: warning about precision loss
 				fallthrough
 			case .Binary_Float:
@@ -467,7 +481,7 @@ _primitive_implicitly_converts :: proc(prim: hir.Primitive_Type, to: hir.Type) -
 _fixed_decimal_implicitly_converts :: proc(dec: hir.Fixed_Decimal, to: hir.Type) -> bool {
 	#partial switch to in to {
 	case hir.Primitive_Type:
-		if to == .Any {
+		if to == .Any || to == .AnyDecimal {
 			return true
 		}
 		meta := PRIMITIVE_TYPE_METADATA[to]
@@ -480,6 +494,8 @@ _fixed_decimal_implicitly_converts :: proc(dec: hir.Fixed_Decimal, to: hir.Type)
 			)
 		case .Float:
 			return _fixed_decimal_fits_binary_precision(dec, meta.significant_bits)
+		case .Decimal:
+			return true
 		case .Not_A_Number, .Unknown:
 			return false
 		}

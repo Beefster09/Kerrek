@@ -7,6 +7,20 @@ import "../../common"
 import "../hir"
 import "../mir"
 
+Any_Struct := mir.Struct_Type {
+	name   = "KAny",
+	fields = {{name = "data", type = .RawPtr}, {name = "type", type = .UInt64}},
+}
+
+Any_Decimal_Struct := mir.Struct_Type {
+	name   = "KAnyDecimal",
+	fields = {
+		{name = "significand", type = .Int256},
+		{name = "digits", type = .UInt8},
+		{name = "scale", type = .Int8},
+	},
+}
+
 lower_type_def :: proc(ctx: ^Translation_Context, type: hir.Type_Definition) -> mir.Type {
 	return nil
 }
@@ -51,8 +65,12 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 			return mir.Primitive_Type.UInt32
 		case .Byte:
 			return mir.Primitive_Type.UInt8
-		case .Type:
+		case .AnyDecimal:
+			return &Any_Decimal_Struct
+		case .TypeID:
+			return mir.Primitive_Type.UInt64
 		case .Any:
+			return &Any_Struct
 		}
 
 	case hir.Fixed_Decimal:

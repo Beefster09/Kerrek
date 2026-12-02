@@ -3,10 +3,17 @@ package analysis
 import "core:fmt"
 
 import "../../common"
+import "../../common/exact"
 import "../ast"
 import "../diagnostics"
 import "../hir"
 import "../resolver"
+
+init_formatters :: proc() {
+	fmt.register_user_formatter(ast.Qualified_Name, ast.fmt_qualname)
+	fmt.register_user_formatter(Comptime_Type, fmt_comptime_type)
+	fmt.register_user_formatter(hir.Type, fmt_realized_type)
+}
 
 resolve :: proc {
 	resolve_name,
@@ -47,8 +54,36 @@ poison :: proc(ts: ^Translation_State, span: common.Span) -> ^hir.Poison {
 	return p
 }
 
-init_formatters :: proc() {
-	fmt.register_user_formatter(ast.Qualified_Name, ast.fmt_qualname)
-	fmt.register_user_formatter(Comptime_Type, fmt_comptime_type)
-	fmt.register_user_formatter(hir.Type, fmt_realized_type)
+eval_const_int :: proc(
+	ts: ^Translation_State,
+	expr: ast.Expression,
+	scope: resolver.Scope,
+) -> (
+	int,
+	bool,
+) {
+	switch evaluated in evaluate(ts, expr, scope, hir.Primitive_Type.Int) {
+	case Comptime_Value:
+		if value, ok := evaluated.value.(exact.Rat); ok {
+			intval, ok := exact.to_int(value, int)
+			if !ok {
+				diagnostics.emit(
+					.Cannot_Materialize_Value,
+					ast.span(expr),
+					"this expression does not evaluate to an integer",
+				)
+				return 0, false
+			}
+
+			return intval, true
+		}
+	case hir.Expression, ^resolver.Import:
+		diagnostics.emit(
+			.Cannot_Materialize_Value,
+			ast.span(expr),
+			"this expression is not known at compile time",
+		)
+	}
+
+	return 0, false
 }

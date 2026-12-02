@@ -133,6 +133,48 @@ _demote :: proc(bigint: ^big.Int) -> (i128, bool) {
 	return i128(magnitude), true
 }
 
+to_int :: proc(value: Rat, $I: typeid) -> (I, bool) where intrinsics.type_is_integer(I) {
+	// ASSUMPTION: rationals going through normal compiler machinery would have already been
+	// reduced by the time we get here, so checking if the denominator is 1 is sufficient
+	if !is_one(value.denominator) {
+		return 0, false
+	}
+
+	num_bits :: size_of(I) * 8
+	is_unsigned :: intrinsics.type_is_unsigned(I)
+
+	switch integer in value.numerator {
+	case i128:
+		when I == u128 {
+			if integer >= 0 {
+				return I(integer), true
+			}
+		} else {
+			if i128(min(I)) <= integer && integer <= i128(max(I)) {
+				return I(integer), true
+			}
+		}
+	case ^big.Int:
+		when is_unsigned {
+			if integer.sign == .Negative {
+				return 0, false
+			}
+		}
+
+		bit_length, ble := big.count_bits(integer)
+		assert(ble == nil)
+
+		if bit_length > (num_bits - (0 when is_unsigned else 1)) {
+			return 0, false
+		}
+
+		result, err := big.int_get(integer, I)
+		return result, err == nil
+	}
+
+	return 0, false
+}
+
 to_float :: proc(r: Rat, $F: typeid) -> F where intrinsics.type_is_float(F) {
 	assert(!is_zero(r.denominator), "rational denominator is zero")
 	if is_zero(r) {

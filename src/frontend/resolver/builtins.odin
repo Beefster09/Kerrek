@@ -66,6 +66,7 @@ BUILTINS := [?]Builtin {
 	{name = "String", kind = .Primitive_Type},
 	{name = "Rune", kind = .Primitive_Type},
 	{name = "Byte", kind = .Primitive_Type},
+	{name = "AnyDecimal", kind = .Primitive_Type}, // prob will go in RTTI eventually...
 	{name = "TypeID", kind = .Primitive_Type, namespace = .RTTI},
 	{name = "Any", kind = .Primitive_Type, namespace = .RTTI},
 	{name = "Pointer", kind = .Parametric_Type, namespace = .Unsafe},

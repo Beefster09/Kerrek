@@ -117,7 +117,7 @@ type_and_unit :: proc "contextless" (expr: Expression) -> (Type, Realized_Unit, 
 	case ^Dynamic_Call_Expr:
 		return node.type, node.unit, node.type != nil && node.unit != nil
 	case Type:
-		return Primitive_Type.Type, Indeterminate_Unit.No_Unit, true
+		return Primitive_Type.TypeID, Indeterminate_Unit.No_Unit, true
 	case ^Poison, nil:
 	}
 	return nil, nil, false

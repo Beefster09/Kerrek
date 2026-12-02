@@ -193,12 +193,7 @@ resolve_qualname :: proc(parent: Scope, qualname: ast.Qualified_Name) -> Symbol 
 	for field, i in qualname.path[1:] {
 		resolved = _static_resolve_field(resolved, field)
 		if resolved == nil {
-			diagnostics.emit(
-				.Unresolved_Name,
-				field.span,
-				"cannot resolve component %d of this qualified name",
-				i + 2,
-			)
+			// this might need to emit errors sometimes, but it is generally redundant
 			return nil
 		}
 	}

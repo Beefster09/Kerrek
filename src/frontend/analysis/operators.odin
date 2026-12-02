@@ -59,7 +59,10 @@ OP_CATEGORY_DEFS := [Operator_Compat_Category]Operator_Compat_Data {
 		binop_diagnostics = proc(diag: ^diagnostics.Diagnostic, op: common.Binary_Op) {
 			#partial switch op {
 			case .True_Divide:
-				diagnostics.suggest(diag, "did you mean to use // ? (the truncated division operator)")
+				diagnostics.suggest(
+					diag,
+					"did you mean to use // ? (the truncated division operator)",
+				)
 			}
 		},
 	},
@@ -178,7 +181,7 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 				return .Integer
 			case .Real64, .Real32, .Real16:
 				return .Bin_Float
-			case .Byte, .Type:
+			case .Byte, .TypeID, .AnyDecimal:
 				return .Opaque
 			case .Any:
 				return .Empty
@@ -562,8 +565,8 @@ _eval_static_power :: proc(
 		return hir.Expression(poison(ts, binop.span))
 	}
 
-	exp_u8, exp_in_u8_range := _materialize_int(exp_value, u8)
-	exp_int := int(exp_u8.(u8))
+	exp_u8, exp_in_u8_range := exact.to_int(exp_value, u8)
+	exp_int := int(exp_u8)
 	if !exp_in_u8_range || exp_int > MAX_POWER_EXPONENT {
 		diagnostics.emit(
 			.Binop_Not_Defined,

@@ -46,7 +46,8 @@ Primitive_Type :: enum u8 {
 	String,
 	Rune,
 	Byte,
-	Type,
+	AnyDecimal,
+	TypeID,
 	Any,
 }
 

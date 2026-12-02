@@ -14,6 +14,9 @@ import "../resolver"
 import "../units"
 
 
+MAX_VIEW_DIMENSIONS :: 16
+
+
 build_type :: proc(
 	ts: ^Translation_State,
 	type_ast: ast.Type_Expression,
@@ -102,38 +105,9 @@ build_type :: proc(
 				continue
 			}
 
-			argument_value: int
-			argument_ok := false
-			switch evaluated in evaluate(ts, arg.expr, scope) {
-			case Comptime_Value:
-				#partial switch value in evaluated.value {
-				case exact.Rat:
-					if exact.is_one(value.denominator) {
-						switch integer in value.numerator {
-						case i128:
-							if integer >= i128(min(int)) && integer <= i128(max(int)) {
-								argument_value = int(integer)
-								argument_ok = true
-							}
-						case ^big.Int:
-							converted, err := big.get(integer, int)
-							if err == nil {
-								argument_value = converted
-								argument_ok = true
-							}
-						}
-					}
-				case:
-				}
-			case hir.Expression, ^resolver.Import:
-			}
+			argument_value, argument_ok := eval_const_int(ts, arg.expr, scope)
 
 			if !argument_ok {
-				diagnostics.emit(
-					.Invalid_Type_Argument,
-					arg.span,
-					"type argument must be a compile-time integer in the representable range",
-				)
 				args_ok = false
 				continue
 			}
@@ -222,13 +196,89 @@ build_type :: proc(
 		return pointer, true
 
 	case ^ast.Static_Array_Type:
-		panic("TODO: static arrays")
+		elem, ok := build_type(ts, node.elem, scope)
+		if !ok {
+			return nil, false
+		}
+
+		shape := make([]int, len(node.shape), ts.output.allocator)
+		shape_ok := true
+		for expr, i in node.shape {
+			size, ok := eval_const_int(ts, expr, scope)
+			shape[i] = size
+			if !ok {
+				shape_ok = false
+			} else if size < 1 {
+				shape_ok = false
+				diag := diagnostics.emit(
+					.Invalid_Array_Shape,
+					ast.span(expr),
+					"array shape must be positive along all dimensions",
+				)
+				diagnostics.note(
+					diag,
+					"this expression evaluates to %d",
+					size,
+					disposition = .Negative,
+				)
+			}
+		}
+
+		if !shape_ok {
+			return nil, false
+		}
+
+		arr := new(hir.Fixed_Array_Type, ts.output.allocator)
+		arr^ = {
+			elem  = elem,
+			shape = shape,
+		}
+		return arr, true
 
 	case ^ast.Dynamic_Array_Type:
-		panic("TODO: dynamic arrays")
+		elem, ok := build_type(ts, node.elem, scope)
+		if !ok {
+			return nil, false
+		}
+
+		arr := new(hir.Dynamic_Array_Type, ts.output.allocator)
+		arr^ = {
+			elem = elem,
+		}
+		return arr, true
 
 	case ^ast.View_Type:
-		panic("TODO: views")
+		elem, ok := build_type(ts, node.elem, scope)
+		if !ok {
+			return nil, false
+		}
+
+		dimensions, dims_ok := eval_const_int(ts, node.dimensions, scope)
+		if !dims_ok {
+			return nil, false
+		} else if dimensions < 1 || dimensions > MAX_VIEW_DIMENSIONS {
+			diag := diagnostics.emit(
+				.Invalid_Array_Shape,
+				ast.span(node.dimensions),
+				"view must have between 1 and %d dimensions",
+				MAX_VIEW_DIMENSIONS,
+			)
+			diagnostics.note(
+				diag,
+				"this expression evaluates to %d",
+				dimensions,
+				disposition = .Negative,
+			)
+			return nil, false
+		}
+
+		arr := new(hir.View_Type, ts.output.allocator)
+		arr^ = {
+			elem       = elem,
+			dimensions = dimensions,
+			ownership  = node.ownership,
+		}
+		return arr, true
 
 	case ^ast.Type_With_Tags:
 		base, ok := build_type(ts, node.base, scope)
@@ -311,8 +361,10 @@ _primitive_type :: proc(builtin: ^resolver.Builtin) -> (hir.Primitive_Type, bool
 		return .Byte, true
 	case "Any":
 		return .Any, true
+	case "AnyDecimal":
+		return .AnyDecimal, true
 	case "TypeID":
-		return .Type, true
+		return .TypeID, true
 	}
 
 	return {}, false
@@ -459,7 +511,16 @@ is_integer :: proc(t: Comptime_Type) -> bool {
 			     .UInt16,
 			     .UInt8:
 				return true
-			case .Real64, .Real32, .Real16, .Boolean, .String, .Rune, .Byte, .Any, .Type:
+			case .Real64,
+			     .Real32,
+			     .Real16,
+			     .Boolean,
+			     .String,
+			     .Rune,
+			     .Byte,
+			     .Any,
+			     .TypeID,
+			     .AnyDecimal:
 				return false
 			}
 		}
@@ -581,7 +642,7 @@ is_zeroable :: proc(typ: Comptime_Type) -> bool {
 		case ^hir.Tagged_Type:
 			return is_zeroable(concrete.base)
 		case hir.Primitive_Type:
-			return concrete != .Type
+			return concrete != .TypeID
 		case hir.Fixed_Decimal:
 			return true
 		case ^hir.Func_Type:

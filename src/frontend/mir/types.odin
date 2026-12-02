@@ -29,6 +29,7 @@ Primitive_Type :: enum {
 	Real16,
 	Boolean,
 	String,
+	RawPtr,
 }
 
 Struct_Type :: struct {
@@ -84,4 +85,5 @@ PRIMITIVE_TYPE_NAMES := [Primitive_Type]string {
 	.Real16  = "f16",
 	.Boolean = "bool",
 	.String  = "string",
+	.RawPtr  = "ptr",
 }
