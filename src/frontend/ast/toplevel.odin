@@ -26,6 +26,10 @@ Top_Level_Declaration :: union {
 	^Unit_Alias_Decl,
 	^Capability_Decl,
 	^Func_Definition,
+	^Struct_Def,
+	^Enum_Def,
+	^Interface,
+	^Interface_Impl,
 }
 
 Import :: struct {

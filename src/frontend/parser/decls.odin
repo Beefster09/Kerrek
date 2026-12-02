@@ -174,11 +174,19 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 		if ident, ok := _match1(ps, Identifier); ok {
 			append(&path, {span = ident.span, pkg = ident.what})
 		} else if str, ok := _match1(ps, String); ok {
+			if str.what.is_multiline {
+				diagnostics.emit(
+					.Malformed_Import,
+					str.span,
+					"multiline strings are not allowed in imports",
+				)
+				ps.error_count += 1
+			}
 			append(&path, {span = str.span, pkg = str.what.value})
 		} else if root == (ast.Project_Root{}) {
 			break
 		} else {
-			_error_here(ps, "expected an identifier or string here")
+			_error_here(ps, "expected an identifier or single-line string here")
 			return nil
 		}
 	}
@@ -246,6 +254,82 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 	}
 
 	return imp
+}
+
+_unit_decl :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
+	if m, matched := _match(ps, Keyword.Unit, M.Identifier, Punctuation.Assign); matched {
+		// unit alias
+		base := _compound_unit(ps, required = true)
+		if base != nil && _end_of_statement(ps) {
+			decl := new(ast.Unit_Alias_Decl)
+			decl^ = {
+				span = common.merge_spans(m[0].span, base.span),
+				name = _name(m[1]),
+				orig = base,
+			}
+			return decl
+		}
+
+	} else if m, matched := _match(ps, Keyword.Unit, M.Identifier); matched {
+		// unit declaration
+		unit_type: ast.Qualified_Name
+
+		if _just_match(ps, Punctuation.LCurly) {
+			conversions := make([dynamic]^ast.Unit_Conversion_Def)
+
+			rcurly: lexer.Token
+			closed := false
+			for tok in _peek(ps) {
+				if tok.what == Punctuation.RCurly {
+					rcurly = tok
+					closed = true
+					break
+				}
+
+				conversion := _unit_conversion(ps)
+				if conversion == nil {
+					_attempt_recovery(ps)
+					return nil
+				}
+
+				append(&conversions, conversion)
+			}
+			if !closed {
+				_error_before_here(ps, "unit declaration was not closed")
+				return nil
+			}
+			ps.cur_token += 1
+
+			decl := new(ast.Unit_Decl)
+			decl^ = {
+				span        = common.merge_spans(m[0].span, rcurly.span),
+				name        = _name(m[1]),
+				conversions = conversions[:],
+			}
+			return decl
+
+		} else if _end_of_statement(ps, required = false) { 	// required = false is a bit weird here; prevents redundant diagnostic
+			end_span := m[1].span
+			if len(unit_type.path) > 0 {
+				end_span = unit_type.span
+			}
+			decl := new(ast.Unit_Decl)
+			decl^ = {
+				span = common.merge_spans(m[0].span, end_span),
+				name = _name(m[1]),
+			}
+			return decl
+		} else {
+			_error_before_here(ps, "expected '{{' or ';' here")
+			_attempt_recovery(ps)
+			return nil
+		}
+	}
+
+	_error_here(ps, "invalid form of unit declaration")
+	_attempt_recovery(ps)
+
+	return nil
 }
 
 _unit_conversion :: proc(ps: ^Parser_State) -> ^ast.Unit_Conversion_Def {
@@ -324,77 +408,107 @@ _unit_conversion :: proc(ps: ^Parser_State) -> ^ast.Unit_Conversion_Def {
 	return conversion
 }
 
-_unit_decl :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
-	if m, matched := _match(ps, Keyword.Unit, M.Identifier, Punctuation.Assign); matched {
-		base := _compound_unit(ps, required = true)
-		if base != nil && _end_of_statement(ps) {
-			decl := new(ast.Unit_Alias_Decl)
-			decl^ = {
-				span = common.merge_spans(m[0].span, base.span),
-				name = _name(m[1]),
-				orig = base,
-			}
-			return decl
+_struct_def :: proc(ps: ^Parser_State, anonymous_ok := false) -> ^ast.Struct_Def {
+	struct_kw, is_struct := _match(ps, Keyword.Struct)
+	assert(is_struct)
+
+
+	name: Maybe(ast.Name)
+	if n, has_name := _name(ps); has_name {
+		name = n
+	} else if !anonymous_ok {
+		return nil
+	}
+
+	if _just_match(ps, Punctuation.LParen) {
+		panic("TODO: parametric structs")
+	}
+
+	if !_just_match(ps, Punctuation.LCurly) {
+		_error_here(ps, "expected '{' here")
+		return nil
+	}
+
+	annotations := make([dynamic]^ast.Annotation, context.temp_allocator)
+	fields := make([dynamic]^ast.Struct_Field)
+	body: for {
+		tok, has_tok := _peek(ps)
+		if !has_tok {
+			_error_here(ps, "unexpected EOF inside struct definition")
+			return nil
 		}
 
-		// unit declaration
-	} else if m, matched := _match(ps, Keyword.Unit, M.Identifier); matched {
-		unit_type: ast.Qualified_Name
+		switch tok.what {
+		case Punctuation.RCurly:
+			break body
+		case Punctuation.At:
+			anno := _annotation(ps)
+			if anno != nil {
+				append(&annotations, anno)
+			}
 
-		if _just_match(ps, Punctuation.LCurly) {
-			conversions := make([dynamic]^ast.Unit_Conversion_Def)
+		case Keyword.Fact:
+			panic("TODO: struct facts")
 
-			rcurly: lexer.Token
-			closed := false
-			for tok in _peek(ps) {
-				if tok.what == Punctuation.RCurly {
-					rcurly = tok
-					closed = true
-					break
-				}
+		case Keyword.Capability:
+			panic("TODO: struct-scoped capabilities")
 
-				conversion := _unit_conversion(ps)
-				if conversion == nil {
-					_attempt_recovery(ps)
+		case:
+			if m, ok := _match(ps, M.Identifier, Punctuation.Colon); ok {
+				field_name := _name(m[0])
+
+				field_type := _type_expr(ps)
+				if field_type == nil {
 					return nil
 				}
+				end_span := ast.span(field_type)
 
-				append(&conversions, conversion)
-			}
-			if !closed {
-				_error_before_here(ps, "unit declaration was not closed")
-				return nil
-			}
-			ps.cur_token += 1
+				if _would_match(ps, Keyword.Requires) {
+					panic("TODO: struct field 'requires' expressions")
+				}
 
-			decl := new(ast.Unit_Decl)
-			decl^ = {
-				span        = common.merge_spans(m[0].span, rcurly.span),
-				name        = _name(m[1]),
-				conversions = conversions[:],
-			}
-			return decl
+				_end_of_statement(ps)
 
-		} else if _end_of_statement(ps, required = false) { 	// required = false is a bit weird here; prevents redundant diagnostic
-			end_span := m[1].span
-			if len(unit_type.path) > 0 {
-				end_span = unit_type.span
+				field := new(ast.Struct_Field)
+				field^ = {
+					span = common.merge_spans(field_name.span, end_span),
+					name = field_name,
+					type = field_type,
+				}
+				append(&fields, field)
+			} else {
+				_error_here(
+					ps,
+					"expected an annotation, fact declaration, capability declaration, or field here",
+				)
 			}
-			decl := new(ast.Unit_Decl)
-			decl^ = {
-				span = common.merge_spans(m[0].span, end_span),
-				name = _name(m[1]),
-			}
-			return decl
-		} else {
-			_error_before_here(ps, "expected '{{' or ';' here")
-			_attempt_recovery(ps)
-			return nil
 		}
 	}
 
-	_error_here(ps, "invalid form of unit declaration")
-	_attempt_recovery(ps)
+	end, has_rbrace := _match(ps, Punctuation.RCurly)
+	if !has_rbrace {
+		_error_here(ps, "expected '}' here")
+	}
 
-	return nil
+	struct_def := new(ast.Struct_Def)
+	struct_def^ = {
+		span   = common.merge_spans(struct_kw[0].span, end[0].span),
+		name   = name,
+		fields = fields[:],
+		// TODO: facts and capabilities
+	}
+
+	return struct_def
+}
+
+_enum_def :: proc(ps: ^Parser_State) -> ^ast.Enum_Def {
+	panic("not implemented: Enum")
+}
+
+_interface_def :: proc(ps: ^Parser_State) -> ^ast.Interface {
+	panic("not implemented: Interface")
+}
+
+_impl_def :: proc(ps: ^Parser_State) -> ^ast.Interface_Impl {
+	panic("not implemented: Impl")
 }

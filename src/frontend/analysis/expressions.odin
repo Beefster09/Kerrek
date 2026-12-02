@@ -349,6 +349,10 @@ _eval_name_expr :: proc(
 		return hir.Expression(hir.Type(resolved.hir))
 	case ^resolver.Enum_Type:
 		return hir.Expression(hir.Type(resolved.hir))
+	case ^resolver.Interface_Type:
+		return hir.Expression(hir.Type(resolved.hir))
+	case ^resolver.Interface_Impl:
+		panic("TODO: interface impls in name expressions")
 	case ^resolver.Import:
 		return resolved
 	case ^resolver.Builtin:

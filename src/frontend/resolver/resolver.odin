@@ -348,14 +348,30 @@ _add_global_symbol :: proc(res: ^Resolver, file: ^File, decl: ast.Top_Level_Decl
 		node: $N,
 		$S: typeid,
 	) -> ^S {
-		shadow := _check_shadowing(file, node.name)
+		when type_of(node.name) == ast.Name {
+			node_name := node.name
+		} else {
+			node_name: ast.Name
+			if n, ok := node.name.?; ok {
+				node_name = n
+			} else {
+				diagnostics.emit(
+					.Unresolved_Name,
+					node.span,
+					"this %s is missing its name",
+					type_info_of(S),
+				)
+				return nil
+			}
+		}
+		shadow := _check_shadowing(file, node_name)
 		if shadow == .Shadows_Global || shadow == .Shadows_Import {
 			return nil
 		}
-		symbol := new_symbol(res, S, node.name.id)
+		symbol := new_symbol(res, S, node_name.id)
 		symbol.ast = node
 		symbol.defined_in = file
-		file.own_package.defined_symbols[node.name.id] = symbol
+		file.own_package.defined_symbols[node_name.id] = symbol
 		append(&file.defined_symbols, symbol)
 		return symbol
 	}
@@ -366,6 +382,18 @@ _add_global_symbol :: proc(res: ^Resolver, file: ^File, decl: ast.Top_Level_Decl
 
 	case ^ast.Type_Alias:
 		_real_add_symbol(res, file, node, Type_Alias)
+
+	case ^ast.Struct_Def:
+		_real_add_symbol(res, file, node, Struct_Type)
+
+	case ^ast.Enum_Def:
+		_real_add_symbol(res, file, node, Enum_Type)
+
+	case ^ast.Interface:
+		_real_add_symbol(res, file, node, Interface_Type)
+
+	case ^ast.Interface_Impl:
+		_real_add_symbol(res, file, node, Interface_Impl)
 
 	case ^ast.Constant_Def:
 		_real_add_symbol(res, file, node, Constant)
@@ -495,6 +523,10 @@ symbol_name :: proc(named: Symbol) -> Identifier {
 		return symbol.name
 	case ^Enum_Type:
 		return symbol.name
+	case ^Interface_Type:
+		return symbol.name
+	case ^Interface_Impl:
+		return symbol.name
 	}
 	return ""
 }
@@ -534,11 +566,19 @@ symbol_span :: proc(named: Symbol) -> (common.Span, bool) {
 		return {}, false // TODO
 	// return symbol.ast.name.span, true
 	case ^Struct_Type:
-		return {}, false // TODO
-	// return symbol.ast.name.span, true
+		if name, ok := symbol.ast.name.?; ok {
+			return name.span, true
+		}
+		return {}, false
 	case ^Enum_Type:
-		return {}, false // TODO
-	// return symbol.ast.name.span, true
+		if name, ok := symbol.ast.name.?; ok {
+			return name.span, true
+		}
+		return {}, false
+	case ^Interface_Type:
+		return symbol.ast.name.span, true
+	case ^Interface_Impl:
+		return symbol.ast.name.span, true
 	}
 	return {}, false
 }

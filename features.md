@@ -11,7 +11,7 @@ Some feature highlights:
 - Double backslash for comments
 - Numeric types can have units, which the type checker verifies are used coherently
 - Facts: tools for things like taint analysis
-- Capabilities: constrained mutation and function calls
+- [Capabilities: constrained mutation and function calls](/spec/facts-and-capabilities.md#capabilities)
 - [Explicit interface vtables and interface objects](/spec/interfaces.md)
 - [Builtin smart pointers; no GC](/spec/pointers.md)
 - [Constrained `async`/`await` threaded concurrency](/spec/concurrency.md)

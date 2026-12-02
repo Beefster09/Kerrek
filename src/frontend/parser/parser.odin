@@ -113,6 +113,22 @@ _parse :: proc(ps: ^Parser_State, file: ^ast.File) -> Parse_Error {
 			append(&declarations, node)
 			_attach_annotations(node, &annotations)
 
+		case ^ast.Struct_Def:
+			append(&declarations, node)
+			_attach_annotations(node, &annotations)
+
+		case ^ast.Enum_Def:
+			append(&declarations, node)
+			_attach_annotations(node, &annotations)
+
+		case ^ast.Interface:
+			append(&declarations, node)
+			_attach_annotations(node, &annotations)
+
+		case ^ast.Interface_Impl:
+			append(&declarations, node)
+			_attach_annotations(node, &annotations)
+
 		case ^ast.Unit_Decl:
 			append(&declarations, node)
 			_attach_annotations(node, &annotations)
@@ -146,6 +162,9 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 		return nil, false
 	}
 
+	// NOTE: many of these cases do a seemingly redundant null check
+	// This is necessary because otherwise the resulting null is typed instead of being a top-level object
+
 	switch tok.what {
 	case Punctuation.At:
 		anno := _annotation(ps)
@@ -163,6 +182,34 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 
 	case Keyword.Type:
 		panic("not implemented")
+
+	case Keyword.Struct:
+		struct_def := _struct_def(ps)
+		if struct_def == nil {
+			return nil, true
+		}
+		return struct_def, true
+
+	case Keyword.Enum:
+		enum_def := _enum_def(ps)
+		if enum_def == nil {
+			return nil, true
+		}
+		return enum_def, true
+
+	case Keyword.Interface:
+		interface_def := _interface_def(ps)
+		if interface_def == nil {
+			return nil, true
+		}
+		return interface_def, true
+
+	case Keyword.Impl:
+		interface_def := _interface_def(ps)
+		if interface_def == nil {
+			return nil, true
+		}
+		return interface_def, true
 
 	case Keyword.Let:
 		decl := _const_or_var(ps, ast.Global_Variable)
@@ -188,7 +235,11 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 		}
 
 	case Keyword.Func:
-		return _func_def(ps), true
+		func_def := _func_def(ps)
+		if func_def == nil {
+			return nil, true
+		}
+		return func_def, true
 
 	}
 

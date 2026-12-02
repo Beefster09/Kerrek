@@ -11,7 +11,7 @@ Type_Alias :: struct {
 
 Struct_Def :: struct {
 	span:         Span,
-	name:         Name,
+	name:         Maybe(Name),
 	fields:       []^Struct_Field,
 	facts:        []^Fact_Decl,
 	capabilities: []^Capability_Decl,
@@ -21,7 +21,38 @@ Struct_Def :: struct {
 Struct_Field :: struct {
 	span:        Span,
 	name:        Name,
+	type:        Type_Expression,
 	requires:    Capability_Expression,
+	annotations: []^Annotation,
+}
+
+Enum_Def :: struct {
+	span:        Span,
+	name:        Maybe(Name),
+	variants:    []^Enum_Variant,
+	annotations: []^Annotation,
+}
+
+Enum_Variant :: struct {
+	span: Span,
+	name: Maybe(Name),
+	type: Type_Expression,
+	slot: Expression,
+}
+
+Interface :: struct {
+	span:         Span,
+	name:         Name,
+	type_params:  []Name,
+	methods:      []Func_Signature,
+	capabilities: []^Capability_Decl,
+	annotations:  []^Annotation,
+}
+
+Interface_Impl :: struct {
+	span:        Span,
+	name:        Name,
+	implements:  Qualified_Name,
 	annotations: []^Annotation,
 }
 

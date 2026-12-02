@@ -1,9 +1,7 @@
 package resolver
 
-import "base:intrinsics"
 
 import "../../common"
-import "../../common/exact"
 import "../ast"
 import "../hir"
 import "../units"
@@ -30,6 +28,8 @@ Symbol :: union {
 	^Distinct_Type,
 	^Struct_Type,
 	^Enum_Type,
+	^Interface_Type,
+	^Interface_Impl,
 	^Constant,
 	^Global_Variable,
 	^Local_Variable,
@@ -53,6 +53,10 @@ symbol_header :: proc(symbol: Symbol) -> ^_Symbol_Header {
 	case ^Struct_Type:
 		return &value.header
 	case ^Enum_Type:
+		return &value.header
+	case ^Interface_Impl:
+		return &value.header
+	case ^Interface_Type:
 		return &value.header
 	case ^Constant:
 		return &value.header
@@ -90,8 +94,6 @@ Type_Alias :: struct {
 	hir:          hir.Type,
 }
 
-// These type variants are not produced by the parser yet, but keeping the
-// symbol shapes here makes the resolver ready for their AST nodes.
 Distinct_Type :: struct {
 	using header: _Symbol_Header,
 	ast:          rawptr,
@@ -100,14 +102,26 @@ Distinct_Type :: struct {
 
 Struct_Type :: struct {
 	using header: _Symbol_Header,
-	ast:          rawptr,
+	ast:          ^ast.Struct_Def,
 	hir:          ^hir.Struct_Type,
 }
 
 Enum_Type :: struct {
 	using header: _Symbol_Header,
-	ast:          rawptr,
+	ast:          ^ast.Enum_Def,
 	hir:          ^hir.Enum_Type,
+}
+
+Interface_Type :: struct {
+	using header: _Symbol_Header,
+	ast:          ^ast.Interface,
+	hir:          ^hir.Interface,
+}
+
+Interface_Impl :: struct {
+	using header: _Symbol_Header,
+	ast:          ^ast.Interface_Impl,
+	hir:          ^hir.Interface_Impl,
 }
 
 Type_Definition :: union {

@@ -1,11 +1,8 @@
 package analysis
 
-import "../../common"
-import "../../common/exact"
 import "../../util"
 import "../hir"
 import "../resolver"
-import "core:math/big"
 import "core:slice"
 
 @(rodata)

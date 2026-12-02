@@ -207,6 +207,10 @@ ensure_toplevel_symbol_processed :: proc(
 		return .Not_Implemented
 	case ^resolver.Enum_Type:
 		return .Not_Implemented
+	case ^resolver.Interface_Type:
+		return .Not_Implemented
+	case ^resolver.Interface_Impl:
+		return .Not_Implemented
 	case ^resolver.Type_Alias:
 		return .Not_Implemented
 	case ^resolver.Distinct_Type:

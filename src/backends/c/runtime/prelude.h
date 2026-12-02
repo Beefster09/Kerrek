@@ -62,9 +62,8 @@ typedef struct KAnyDecimal {
 } KAnyDecimal;
 
 typedef struct KAny {
-	KDecimalBacking significand;
-	uint8_t digits;
-	int8_t scale;
+	void* data;
+	uint64_t type;
 } KAny;
 
 

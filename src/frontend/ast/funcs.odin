@@ -12,6 +12,17 @@ Func_Definition :: struct {
 	annotations: []^Annotation,
 }
 
+Func_Signature :: struct {
+	span:        Span,
+	name:        Maybe(Name),
+	params:      []^Formal_Parameter,
+	returns:     ^Func_Return,
+	error_type:  Type_Expression,
+	fallible:    bool,
+	requires:    Capability_Expression,
+	annotations: []^Annotation,
+}
+
 Formal_Parameter :: struct {
 	span:    Span,
 	name:    Name,

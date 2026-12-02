@@ -15,3 +15,4 @@ Sub-documents of this spec:
 - [Errors](./errors.md)
 - [Concurrency](./concurrency.md)
 - [Interfaces](./interfaces.md)
+- [Facts and Capabilities](./facts-and-capabilities.md)

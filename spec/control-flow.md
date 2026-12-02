@@ -38,6 +38,8 @@ Each case is a distinct scope and there is no fallthrough. `break` *does not bin
 Loops are denoted with the `loop` keyword. There are 5 loop forms.
 
 
+## Range Loops
+
 ```kerrek
 loop item in 0 ..< 10 {
     \\ bounded loop over exclusive range
@@ -56,6 +58,8 @@ loop key, value in some_map {
 }
 ```
 
+## Step-Before Loops
+
 ```kerrek
 loop
     step let item = next_item(&iterator)
@@ -67,6 +71,8 @@ loop
 }
 ```
 
+## Step-After Loops
+
 ```kerrek
 loop
     let i = 1
@@ -77,11 +83,15 @@ loop
 }
 ```
 
+## Test-After Loops
+
 ```kerrek
 loop {
     \\ the "do while" loop
 } while after_condition;
 ```
+
+## Unconditional Loops
 
 ```kerrek
 loop {
