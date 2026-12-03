@@ -191,25 +191,25 @@ _materialize_primitive :: proc(prim: hir.Primitive_Type, value: exact.Rat) -> (h
 		return exact.to_float(value, f16), true
 
 	case .Int128:
-		return _materialize_int(value, i128)
+		return exact.to_int(value, i128)
 	case .Int64, .Int:
-		return _materialize_int(value, i64)
+		return exact.to_int(value, i64)
 	case .Int32:
-		return _materialize_int(value, i32)
+		return exact.to_int(value, i32)
 	case .Int16:
-		return _materialize_int(value, i16)
+		return exact.to_int(value, i16)
 	case .Int8:
-		return _materialize_int(value, i8)
+		return exact.to_int(value, i8)
 	case .UInt128:
-		return _materialize_int(value, u128)
+		return exact.to_int(value, u128)
 	case .UInt64:
-		return _materialize_int(value, u64)
+		return exact.to_int(value, u64)
 	case .UInt32, .Rune:
-		return _materialize_int(value, u32)
+		return exact.to_int(value, u32)
 	case .UInt16:
-		return _materialize_int(value, u16)
+		return exact.to_int(value, u16)
 	case .UInt8, .Byte:
-		return _materialize_int(value, u8)
+		return exact.to_int(value, u8)
 
 	case .AnyDecimal:
 		panic("TODO: materializing into AnyDecimal")
@@ -220,47 +220,3 @@ _materialize_primitive :: proc(prim: hir.Primitive_Type, value: exact.Rat) -> (h
 
 	unreachable()
 }
-
-_materialize_int :: exact.to_int
-/*#inline proc(value: exact.Rat, $I: typeid) -> (hir.Value, bool) {
-	// ASSUMPTION: rationals going through normal compiler machinery would have already been
-	// reduced by the time we get here, so checking if the denominator is 1 is sufficient
-	if !exact.is_one(value.denominator) {
-		return nil, false
-	}
-
-	num_bits :: size_of(I) * 8
-	is_unsigned :: I == u8 || I == u16 || I == u32 || I == u64 || I == u128
-
-	switch integer in value.numerator {
-	case i128:
-		when I == u128 {
-			if integer >= 0 {
-				return I(integer), true
-			}
-		} else {
-			if i128(min(I)) <= integer && integer <= i128(max(I)) {
-				return I(integer), true
-			}
-		}
-	case ^big.Int:
-		when is_unsigned {
-			if integer.sign == .Negative {
-				return nil, false
-			}
-		}
-
-		bit_length, ble := big.count_bits(integer)
-		assert(ble == nil)
-
-		if bit_length > (num_bits - (0 when is_unsigned else 1)) {
-			return nil, false
-		}
-
-		result, err := big.int_get(integer, I)
-		return result, err == nil
-	}
-
-	return nil, false
-}
-*/

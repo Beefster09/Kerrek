@@ -1,21 +1,21 @@
 package hir
 
 
+Struct_Type :: struct {
+	using _:            _Symbol_Header,
+	fields:             []Struct_Field,
+	params:             []^Formal_Parameter,
+	capabilities:       []^Capability,
+	construct_requires: ^Capability_Expression,
+	annotations:        []^Annotation,
+}
+
 Struct_Field :: struct {
 	span:        Span,
 	name:        Name,
 	type:        Type,
 	requires:    ^Capability_Expression,
 	annotations: []^Annotation,
-}
-
-Struct_Type :: struct {
-	using _:            _Symbol_Header,
-	fields:             []^Struct_Field,
-	params:             []^Formal_Parameter,
-	capabilities:       []^Capability,
-	construct_requires: ^Capability_Expression,
-	annotations:        []^Annotation,
 }
 
 Interface_Method :: struct {

@@ -27,10 +27,6 @@ build_type :: proc(
 ) {
 	switch node in type_ast {
 	case ^ast.Simple_Type:
-		error_kind: enum {
-			Not_A_Type,
-			Incomplete_Type,
-		}
 		#partial switch symbol in resolve(ts, scope, node.type) {
 		case ^resolver.Builtin:
 			if primitive, ok := _primitive_type(symbol); ok {
@@ -48,40 +44,28 @@ build_type :: proc(
 			if symbol.hir != nil {
 				return symbol.hir, true
 			}
-			error_kind = .Incomplete_Type
 		case ^resolver.Struct_Type:
 			if symbol.hir != nil {
 				return symbol.hir, true
 			}
-			error_kind = .Incomplete_Type
 		case ^resolver.Enum_Type:
 			if symbol.hir != nil {
 				return symbol.hir, true
 			}
-			error_kind = .Incomplete_Type
 		case ^resolver.Distinct_Type:
 			if symbol.hir != nil {
 				return symbol.hir, true
 			}
-			error_kind = .Incomplete_Type
 		case nil:
 			return nil, false
 		case:
-		}
-
-		switch error_kind {
-		case .Not_A_Type:
 			diagnostics.emit(.Invalid_Type_Name, node.span, "'%s' does not name a type", node.type)
-		case .Incomplete_Type:
-			// Consider: maybe this case doesn't need a particular diagnostic...
-			// It should have already emitted an error
-			diagnostics.emit(
-				.Invalid_Type_Name,
-				node.span,
-				"'%s' names an incomplete type",
-				node.type,
-			)
+			return nil, false
 		}
+		// Consider: maybe this fallback doesn't need a particular diagnostic...
+		// It should have already emitted an error
+		diagnostics.emit(.Invalid_Type_Name, node.span, "'%s' names an incomplete type", node.type)
+
 
 	case ^ast.Type_With_Args:
 		symbol := resolve(ts, scope, node.base)
@@ -651,8 +635,15 @@ is_zeroable :: proc(typ: Comptime_Type) -> bool {
 		switch concrete in comptime_type {
 		case ^hir.Interface:
 			return false
-		case ^hir.Enum_Type, ^hir.Struct_Type:
+		case ^hir.Enum_Type:
 			return false
+		case ^hir.Struct_Type:
+			for field in concrete.fields {
+				if !is_zeroable(field.type) {
+					return false
+				}
+			}
+			return true
 		case ^hir.Fixed_Array_Type:
 			return is_zeroable(concrete.elem)
 		case ^hir.Pointer_Type:

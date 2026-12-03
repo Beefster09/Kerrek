@@ -5,7 +5,9 @@ import core::bootstrap/clib;
 \\ 	func write(self: ^T, data: []Byte);
 \\ }
 
-struct Writer {} \\ TEMP
+struct Writer {
+	\\ dest: clib.FILE;
+}
 
 func stdout_write(data: []Byte) {
 

@@ -204,7 +204,13 @@ ensure_toplevel_symbol_processed :: proc(
 		}
 
 	case ^resolver.Struct_Type:
-		return .Not_Implemented
+		struct_type := _build_struct(ts, symbol.ast, symbol.defined_in, symbol.id)
+		if struct_type == nil {
+			return .Malformed
+		}
+		symbol.hir = struct_type
+		append(&ts.hir_items.types, struct_type)
+
 	case ^resolver.Enum_Type:
 		return .Not_Implemented
 	case ^resolver.Interface_Type:

@@ -26,7 +26,7 @@ translate_function_signature :: proc(
 	err = .Invalid_Types
 	func := symbol.ast
 
-	flags, annotations := _process_func_annotations(ts, symbol)
+	flags, annotations := _process_func_annotations(ts, symbol, scope)
 
 	params := make(
 		[dynamic]^resolver.Formal_Parameter,
@@ -177,85 +177,83 @@ build_function_body :: proc(
 _process_func_annotations :: proc(
 	ts: ^Translation_State,
 	symbol: ^resolver.Function,
+	scope: resolver.Scope,
 ) -> (
 	hir.Func_Flags,
 	[]^hir.Annotation,
 ) {
-	annotations := make([dynamic]^hir.Annotation, ts.output.allocator)
-	flags: hir.Func_Flags
-
-	process_annotations: for annotation in symbol.ast.annotations {
-		resolved := resolver.resolve(symbol.defined_in, annotation.base)
-		if resolved != nil {
-			ensure_toplevel_symbol_processed(ts, resolved)
-		}
-		#partial switch anno in resolved {
-		case ^resolver.Builtin:
-			if anno.kind != .Annotation {
-				diagnostics.emit(
-					.Invalid_Annotation_Name,
-					annotation.base.span,
-					"builtin '%s' is not an annotation",
-					anno.name,
-				)
-				continue process_annotations
-			}
-			switch anno.name {
-			case "pure":
-				if len(annotation.args) > 0 {
-					diagnostics.emit(
-						.Annotation_Arity_Mismatch,
-						annotation.base.span,
-						"builtin annotation @pure does not take arguments",
-					)
-					continue process_annotations
-				}
-				flags |= {.Pure}
-				diagnostics.emit(
-					.Not_Implemented,
-					diagnostics.Level.Notice,
-					annotation.span,
-					"pure function verification is not yet implemented",
-				)
-			case "deprecated":
-				switch len(annotation.args) {
-				case 0:
-					symbol.deprecated_msg = ""
-				case 1:
-					symbol.deprecated_msg = "TODO: this needs to be handled properly"
-				}
-			case "calling_convention":
-			case "doc":
-			case:
-				diagnostics.emit(
-					.Invalid_Annotation_Target,
-					annotation.base.span,
-					"builtin annotation '%s' cannot be applied to functions",
-					anno.name,
-				)
-			}
-
-		case ^resolver.Annotation:
-			anno_hir := new(hir.Annotation, ts.output.allocator)
-			anno_hir^ = {
-				span       = annotation.span,
-				definition = anno.hir,
-				args       = {},
-			}
-			append(&annotations, anno_hir)
-
-		case:
-			diagnostics.emit(
-				.Invalid_Annotation_Name,
-				annotation.base.span,
-				"'%s' is not an annotation",
-				annotation.base,
-			)
-		}
+	D :: struct {
+		symbol: ^resolver.Function,
+		flags:  hir.Func_Flags,
+	}
+	d := D {
+		symbol = symbol,
 	}
 
-	shrink(&annotations)
-	return flags, annotations[:]
+	_handle_func_annotation :: proc(
+		ts: ^Translation_State,
+		annotation: ^ast.Annotation,
+		scope: resolver.Scope,
+		name: common.Identifier,
+		data: rawptr,
+	) -> bool {
+		d := cast(^D)data
+		switch name {
+		case "pure":
+			if len(annotation.args) > 0 {
+				diagnostics.emit(
+					.Annotation_Arity_Mismatch,
+					annotation.base.span,
+					"builtin annotation @pure does not take arguments",
+				)
+				return false
+			}
+			d.flags |= {.Pure}
+			diagnostics.emit(
+				.Not_Implemented,
+				diagnostics.Level.Notice,
+				annotation.span,
+				"pure function verification is not yet implemented",
+			)
+			return true
+		case "deprecated":
+			switch len(annotation.args) {
+			case 0:
+				d.symbol.deprecated_msg = ""
+			case 1:
+				if msg, ok := eval_const_str(ts, annotation.args[0].expr, scope); ok {
+					d.symbol.deprecated_msg = msg
+				}
+				return true
+			case 2:
+				diagnostics.emit(
+					.Annotation_Arity_Mismatch,
+					annotation.base.span,
+					"builtin annotation @deprecated does takes 0 or 1 arguments",
+				)
+			}
+		case "calling_convention":
+			panic("TODO: @calling_convention")
+		case "doc":
+		case:
+			diagnostics.emit(
+				.Invalid_Annotation_Target,
+				annotation.base.span,
+				"builtin annotation '%s' cannot be applied to functions",
+				name,
+			)
+		}
+		return false
+	}
+
+	annotations, _ := process_annotations(
+		ts,
+		symbol.ast.annotations,
+		scope,
+		_handle_func_annotation,
+		&d,
+	)
+	return d.flags, annotations
 }
 
 _Argument :: struct {

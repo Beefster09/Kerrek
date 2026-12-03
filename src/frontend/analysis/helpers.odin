@@ -58,12 +58,16 @@ eval_const_int :: proc(
 	ts: ^Translation_State,
 	expr: ast.Expression,
 	scope: resolver.Scope,
+	strict := true,
 ) -> (
 	int,
 	bool,
 ) {
 	switch evaluated in evaluate(ts, expr, scope, hir.Primitive_Type.Int) {
 	case Comptime_Value:
+		if strict {
+			// TODO: check that the type of the expression is sufficiently int-ish
+		}
 		if value, ok := evaluated.value.(exact.Rat); ok {
 			intval, ok := exact.to_int(value, int)
 			if !ok {
@@ -76,6 +80,12 @@ eval_const_int :: proc(
 			}
 
 			return intval, true
+		} else {
+			diagnostics.emit(
+				.Cannot_Materialize_Value,
+				ast.span(expr),
+				"this expression is not numeric",
+			)
 		}
 	case hir.Expression, ^resolver.Import:
 		diagnostics.emit(
@@ -86,4 +96,38 @@ eval_const_int :: proc(
 	}
 
 	return 0, false
+}
+
+eval_const_str :: proc(
+	ts: ^Translation_State,
+	expr: ast.Expression,
+	scope: resolver.Scope,
+	strict := true,
+) -> (
+	string,
+	bool,
+) {
+	switch evaluated in evaluate(ts, expr, scope, hir.Primitive_Type.String) {
+	case Comptime_Value:
+		if strict {
+			// TODO: check that the type of the expression is sufficiently string-ish
+		}
+		if value, ok := evaluated.value.(string); ok {
+			return value, true
+		} else {
+			diagnostics.emit(
+				.Cannot_Materialize_Value,
+				ast.span(expr),
+				"this expression does not evaluate to a string",
+			)
+		}
+	case hir.Expression, ^resolver.Import:
+		diagnostics.emit(
+			.Cannot_Materialize_Value,
+			ast.span(expr),
+			"this expression is not known at compile time",
+		)
+	}
+
+	return "", false
 }

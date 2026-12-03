@@ -136,4 +136,14 @@ func fhqwhgads() {
 	let matrix: [4,4]Real32;
 	let crap: [dynamic]Rune;
 }
-func burninate_peasants() {}
+
+func burninate_peasants() {
+	let trogdor: Trogdor;
+}
+
+struct Trogdor {
+	beefy_arm: Real32;
+	legs: Real32;
+	wingalings: [2]Real32;
+	consummate_vs: Int;
+}
