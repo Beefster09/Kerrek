@@ -52,17 +52,24 @@ Interface_Impl :: struct {
 	annotations: []^Annotation,
 }
 
+Enum_Type :: struct {
+	using _:     _Symbol_Header,
+	variants:    []^Enum_Variant,
+	annotations: []^Annotation,
+	flags:       Enum_Flags,
+}
+
+Enum_Flags :: bit_set[Enum_Flag]
+Enum_Flag :: enum {
+	Zeroable,
+	Simple_Enum,
+}
+
 Enum_Variant :: struct {
 	span:    Span,
 	name:    Maybe(Name),
 	payload: Type,
 	slot:    int,
-}
-
-Enum_Type :: struct {
-	using _:     _Symbol_Header,
-	variants:    []^Enum_Variant,
-	annotations: []^Annotation,
 }
 
 Distinct_Type :: struct {

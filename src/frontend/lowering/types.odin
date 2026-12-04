@@ -21,7 +21,58 @@ Any_Decimal_Struct := mir.Struct_Type {
 	},
 }
 
-lower_type_def :: proc(ctx: ^Translation_Context, type: hir.Type_Definition) -> mir.Type {
+Type_Erased_Dynamic_Array := mir.Struct_Type {
+	name   = "KDynArray",
+	fields = {
+		{name = "data", type = .RawPtr},
+		{name = "length", type = .Int64},
+		{name = "capacity", type = .Int64},
+	},
+}
+
+Type_Erased_View := mir.Struct_Type {
+	name   = "KView1",
+	fields = {
+		{name = "data", type = .RawPtr},
+		{name = "lengths", type = .Int64},
+		{name = "strides", type = .Int64},
+	},
+}
+
+create_type_stub :: proc(ctx: ^Translation_Context, type: hir.Type_Definition) {
+	switch type in type {
+	case ^hir.Struct_Type:
+		out := new(mir.Struct_Type, ctx.allocator)
+		out^ = {
+			id   = type.id,
+			name = type.name.id,
+		}
+		ctx.types_by_id[type.id] = out
+	case ^hir.Enum_Type:
+	case ^hir.Interface:
+	case ^hir.Distinct_Type:
+	}
+}
+
+lower_type_def :: proc(ctx: ^Translation_Context, type: hir.Type_Definition) -> mir.Type_Def {
+	switch type in type {
+	case ^hir.Struct_Type:
+		fields := make([]mir.Field, len(type.fields), ctx.allocator)
+		for field, i in type.fields {
+			fields[i].name = field.name.id
+			fields[i].type = lower_type(ctx, field.type)
+		}
+
+		out := ctx.types_by_id[type.id].(^mir.Struct_Type)
+		out^ = {
+			fields = fields,
+		}
+		return out
+	case ^hir.Enum_Type:
+	case ^hir.Interface:
+	case ^hir.Distinct_Type:
+	}
+
 	return nil
 }
 
@@ -84,13 +135,29 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 		}
 
 	case ^hir.Struct_Type:
+		return ctx.types_by_id[type.id].(^mir.Struct_Type)
+
 	case ^hir.Enum_Type:
 	case ^hir.Distinct_Type:
+		return lower_type(ctx, type.underlying)
 	case ^hir.Interface:
 	case ^hir.Generic_Type:
 	case ^hir.Fixed_Array_Type:
+		// TODO: figure out how to de-duplicate (or if it's even worth it)
+		full_size := 1
+		for dim in type.shape {
+			full_size *= dim
+		}
+		arr := new(mir.Array_Type, ctx.allocator)
+		arr^ = {
+			elem = lower_type(ctx, type.elem),
+			size = full_size,
+		}
+		return arr
 	case ^hir.Dynamic_Array_Type:
+		return &Type_Erased_Dynamic_Array
 	case ^hir.View_Type:
+		return &Type_Erased_View
 	case ^hir.Map_Type:
 	case ^hir.Optional_Type:
 	case ^hir.Pointer_Type:

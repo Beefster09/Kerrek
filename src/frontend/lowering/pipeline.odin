@@ -19,15 +19,20 @@ hir_to_mir :: proc(h: ^hir.Module) -> mir.Module {
 	defer mem.dynamic_arena_destroy(&arena)
 	context.temp_allocator = mem.dynamic_arena_allocator(&arena)
 
-	types := make([dynamic]mir.Type, 0, len(h.types))
-	vars := make([dynamic]mir.Global_Var_Def, 0, len(h.variables))
-	funcs := make([dynamic]mir.Function, 0, len(h.funcs))
+	types := make([dynamic]mir.Type_Def, 0, len(h.types), ctx.allocator)
+	vars := make([dynamic]mir.Global_Var_Def, 0, len(h.variables), ctx.allocator)
+	funcs := make([dynamic]mir.Function, 0, len(h.funcs), ctx.allocator)
+
+	for type in h.types {
+		create_type_stub(&ctx, type)
+	}
 
 	for type in h.types {
 		free_all(context.temp_allocator)
-		append(&types, lower_type_def(&ctx, type))
-
-		// but what about other composed types such as optionals, pointers, etc?
+		def := lower_type_def(&ctx, type)
+		if def != nil {
+			append(&types, def)
+		}
 	}
 
 	for var in h.variables {
@@ -47,24 +52,29 @@ hir_to_mir :: proc(h: ^hir.Module) -> mir.Module {
 	shrink(&types)
 	shrink(&vars)
 	shrink(&funcs)
-	return {types = types[:], globals = vars[:], functions = funcs[:], entry = &funcs[entry_index]}
+	return {
+		type_defs = types[:],
+		globals = vars[:],
+		functions = funcs[:],
+		entry = &funcs[entry_index],
+	}
 }
 
 
 Translation_Context :: struct {
-	type_cache: map[common.Symbol_ID]mir.Type,
-	debug:      bool,
-	arena:      mem.Dynamic_Arena,
-	allocator:  runtime.Allocator,
+	types_by_id: map[common.Symbol_ID]mir.Type_Def,
+	debug:       bool,
+	arena:       mem.Dynamic_Arena,
+	allocator:   runtime.Allocator,
 }
 
 _init_context :: proc(ctx: ^Translation_Context) {
-	ctx.type_cache = make(map[common.Symbol_ID]mir.Type)
+	ctx.types_by_id = make(map[common.Symbol_ID]mir.Type_Def)
 	mem.dynamic_arena_init(&ctx.arena)
 	ctx.allocator = mem.dynamic_arena_allocator(&ctx.arena)
 }
 _cleanup_context :: proc(ctx: ^Translation_Context) {
-	delete(ctx.type_cache)
+	delete(ctx.types_by_id)
 	// mem.dynamic_arena_destroy(&ctx.arena)
 	// FIXME: the arena can't be freed here on the happy path; that can lead to use-after-free
 	ctx^ = {}

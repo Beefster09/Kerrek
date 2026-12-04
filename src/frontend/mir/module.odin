@@ -6,7 +6,7 @@ import "../hir"
 
 // Modules aka translation units
 Module :: struct {
-	types:     []Type,
+	type_defs: []Type_Def,
 	globals:   []Global_Var_Def,
 	functions: []Function,
 	entry:     ^Function,

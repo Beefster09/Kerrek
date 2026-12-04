@@ -12,6 +12,11 @@ Type :: union {
 	^Pointer_Type,
 }
 
+Type_Def :: union {
+	^Struct_Type,
+	^Union_Type,
+}
+
 Primitive_Type :: enum {
 	Int256,
 	Int128,
@@ -33,11 +38,13 @@ Primitive_Type :: enum {
 }
 
 Struct_Type :: struct {
+	id:     common.Symbol_ID,
 	name:   common.Identifier,
 	fields: []Field,
 }
 
 Union_Type :: struct {
+	id:       common.Symbol_ID,
 	name:     common.Identifier,
 	variants: []Field,
 }
