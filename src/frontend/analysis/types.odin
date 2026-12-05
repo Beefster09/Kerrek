@@ -524,7 +524,8 @@ is_integer :: proc(t: Comptime_Type) -> bool {
 			     .Byte,
 			     .Any,
 			     .TypeID,
-			     .AnyDecimal:
+			     .AnyDecimal,
+			     .RawPtr:
 				return false
 			}
 		}

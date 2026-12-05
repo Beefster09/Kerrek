@@ -88,17 +88,22 @@ bool kstr_concat(KString *dest, KString *a, KString *b);
 
 typedef struct {
 	void *data;
-	signed size_t length;
-	signed size_t capacity;
+	size_t length;
+	size_t capacity;
 } KDynArray;
+
+typedef struct {
+	void *data;
+	size_t length;
+	int64_t stride;
+} KSlice;
 
 #define KView(N) typedef struct { \
 	void *data; \
-	signed size_t lengths[N]; \
-	signed size_t strides[N]; \
+	size_t lengths[N]; \
+	int64_t strides[N]; \
 } KView##N
 
-KView(1);
 KView(2);
 KView(3);
 KView(4);

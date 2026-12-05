@@ -30,7 +30,7 @@ test_valid_function_body_preserves_success :: proc(t: ^testing.T) {
 	file.own_package = pkg
 	file.defined_symbols = make([dynamic]resolver.Symbol, res.allocator)
 	pkg.files = []^resolver.File{file}
-	append(&res.loaded_packages, pkg)
+	append(&res.packages, pkg)
 
 	body := new(ast.Block, res.allocator)
 	definition := new(ast.Func_Definition, res.allocator)

@@ -20,15 +20,16 @@ import "../units"
 KERREK_FILE_EXTENSION :: ".krk"
 
 Resolver :: struct {
-	project_root:    string,
-	collections:     map[Identifier]string,
-	next_symbol_id:  common.Symbol_ID,
-	packages:        map[string]^Package,
-	loaded_packages: [dynamic]^Package,
-	files:           map[string]^File,
-	units_by_id:     map[Symbol_ID]^Base_Unit,
-	arena:           mem.Dynamic_Arena,
-	allocator:       runtime.Allocator,
+	project_root:     string,
+	collections:      map[Identifier]string,
+	next_symbol_id:   common.Symbol_ID,
+	packages_by_path: map[string]^Package,
+	packages:         [dynamic]^Package,
+	runtime_pkg:      ^Package,
+	files:            map[string]^File,
+	units_by_id:      map[Symbol_ID]^Base_Unit,
+	arena:            mem.Dynamic_Arena,
+	allocator:        runtime.Allocator,
 }
 
 Load_Error :: enum {
@@ -45,8 +46,8 @@ Load_Error :: enum {
 init :: proc(res: ^Resolver, project_root := "") {
 	mem.dynamic_arena_init(&res.arena)
 	res.allocator = mem.dynamic_arena_allocator(&res.arena)
-	res.packages = make(map[string]^Package, res.allocator)
-	res.loaded_packages = make([dynamic]^Package, res.allocator)
+	res.packages_by_path = make(map[string]^Package, res.allocator)
+	res.packages = make([dynamic]^Package, res.allocator)
 	res.files = make(map[string]^File, res.allocator)
 	res.units_by_id = make(map[Symbol_ID]^Base_Unit, res.allocator)
 	res.next_symbol_id = FIRST_USER_SYMBOL_ID
@@ -61,6 +62,16 @@ init :: proc(res: ^Resolver, project_root := "") {
 
 	res.collections = make(map[Identifier]string, res.allocator)
 	exe_dir, _ := os.get_executable_directory(context.temp_allocator)
+
+	runtime_path, _ := filepath.join({exe_dir, "core/runtime"}, context.temp_allocator)
+	runtime_pkg, load_rt_err := load_package(res, runtime_path)
+	if load_rt_err != nil {
+		fmt.panicf("cannot load runtime: %s", load_rt_err)
+	}
+	res.runtime_pkg = runtime_pkg
+
+	// defining collection after core/runtime loads prevents it from depending on anything else
+
 	res.collections["core"], _ = filepath.join({exe_dir, "core"}, res.allocator)
 	res.collections["std"], _ = filepath.join({exe_dir, "std"}, res.allocator)
 }
@@ -83,14 +94,14 @@ load_package :: proc(
 		return nil, .Cannot_Resolve_Path
 	}
 
-	if cached, ok := res.packages[abs_path]; ok {
+	if cached, ok := res.packages_by_path[abs_path]; ok {
 		return cached, .OK
 	}
 
 	pkg := new(Package, res.allocator)
 	pkg.defined_symbols = make(map[Identifier]Symbol, res.allocator)
-	res.packages[abs_path] = pkg
-	append(&res.loaded_packages, pkg)
+	res.packages_by_path[strings.clone(abs_path, res.allocator)] = pkg
+	append(&res.packages, pkg)
 
 	if file_as_package {
 		pkg.name = Identifier(

@@ -45,12 +45,20 @@ parse_source_file :: proc(sf: ^common.Source_File) -> (file: ^ast.File, err: Par
 	ps := Parser_State {
 		tokens = lexer.tokenize(sf),
 	}
-	defer delete(ps.tokens)
+	defer if ps.tokens != nil {
+		delete(ps.tokens)
+	}
 
 	file = new(ast.File)
 	file.source = sf
 	defer if err != .OK {
 		free(file)
+		file = nil
+	}
+
+	if len(ps.tokens) == 0 {
+		// HACK for now: workaround for infinite loop somewhere in parser
+		return file, .OK
 	}
 
 	file.node_arena = new(mem.Dynamic_Arena)
@@ -58,7 +66,6 @@ parse_source_file :: proc(sf: ^common.Source_File) -> (file: ^ast.File, err: Par
 	defer if err != .OK {
 		mem.dynamic_arena_destroy(file.node_arena)
 		free(file.node_arena)
-		file = nil
 	}
 
 	temp_arena: mem.Dynamic_Arena

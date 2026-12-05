@@ -33,7 +33,6 @@ Primitive_Type :: enum {
 	Real32,
 	Real16,
 	Boolean,
-	String,
 	RawPtr,
 }
 
@@ -91,6 +90,5 @@ PRIMITIVE_TYPE_NAMES := [Primitive_Type]string {
 	.Real32  = "f32",
 	.Real16  = "f16",
 	.Boolean = "bool",
-	.String  = "string",
 	.RawPtr  = "ptr",
 }

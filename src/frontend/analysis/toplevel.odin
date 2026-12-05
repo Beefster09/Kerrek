@@ -18,7 +18,7 @@ process_toplevel_items :: proc(ts: ^Translation_State) -> bool {
 
 	symbol_count := 0
 	malformed_count := 0
-	for pkg in ts.symbol_resolver.loaded_packages {
+	for pkg in ts.symbol_resolver.packages {
 		for file in pkg.files {
 			for symbol in file.defined_symbols {
 				switch ensure_toplevel_symbol_processed(ts, symbol) {

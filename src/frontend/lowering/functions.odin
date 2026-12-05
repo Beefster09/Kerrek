@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:slice"
 
 import "../../common"
+import "../analysis"
 import "../hir"
 import "../mir"
 
@@ -272,6 +273,7 @@ _lower_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Assign_Statement) {
 		panic("TODO: multiple assignment")
 	}
 
+
 	dest: mir.Writable
 	switch lowered in _lower_expression(fb, stmt.dests[0]) {
 	case mir.Local_Var:
@@ -288,5 +290,9 @@ _lower_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Assign_Statement) {
 		unreachable()
 	}
 
-	_append_ops(fb, mir.Set{dest = dest, value = _lower_expression(fb, stmt.exprs[0])})
+	if analysis.is_static_zero(stmt.exprs[0]) {
+		_append_ops(fb, mir.Clear{dest = dest})
+	} else {
+		_append_ops(fb, mir.Set{dest = dest, value = _lower_expression(fb, stmt.exprs[0])})
+	}
 }

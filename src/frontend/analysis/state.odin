@@ -69,25 +69,48 @@ init_state :: proc(
 // commit_hir_items freezes the declaration collections for validation. No
 // declarations may be appended after this point because a later reallocation
 // would leave Translation_Unit holding stale slices.
-commit_hir_items :: proc(state: ^Translation_State) {
-	assert(state != nil)
-	assert(state.output != nil)
+commit_hir_items :: proc(ts: ^Translation_State) {
+	assert(ts != nil)
+	assert(ts.output != nil)
 
-	state.output.types = state.hir_items.types[:]
-	state.output.funcs = state.hir_items.funcs[:]
-	state.output.variables = state.hir_items.variables[:]
-	state.output.units = state.hir_items.units[:]
-	state.output.capabilities = state.hir_items.capabilities[:]
-	state.output.annotations = state.hir_items.annotations[:]
+	rt_sym := make(map[common.Identifier]hir.Symbol, ts.output.allocator)
 
-	state.hir_items = {}
+	for id, symbol in ts.symbol_resolver.runtime_pkg.defined_symbols {
+		#partial switch sym in symbol {
+		case ^resolver.Function:
+			rt_sym[id] = sym.hir
+		case ^resolver.Struct_Type:
+			rt_sym[id] = sym.hir
+		case ^resolver.Enum_Type:
+			rt_sym[id] = sym.hir
+		case ^resolver.Interface_Type:
+			rt_sym[id] = sym.hir
+		case ^resolver.Interface_Impl:
+			rt_sym[id] = sym.hir
+		case ^resolver.Global_Variable:
+			rt_sym[id] = sym.hir
+		case ^resolver.Annotation:
+			rt_sym[id] = sym.hir
+		}
+		// other symbols do not make their way to the MIR and are not needed for lowering
+	}
+
+	ts.output.runtime_symbols = rt_sym
+	ts.output.types = ts.hir_items.types[:]
+	ts.output.funcs = ts.hir_items.funcs[:]
+	ts.output.variables = ts.hir_items.variables[:]
+	ts.output.units = ts.hir_items.units[:]
+	ts.output.capabilities = ts.hir_items.capabilities[:]
+	ts.output.annotations = ts.hir_items.annotations[:]
+
+	ts.hir_items = {}
 }
 
-destroy_state :: proc(state: ^Translation_State) {
-	if state == nil {
+destroy_state :: proc(ts: ^Translation_State) {
+	if ts == nil {
 		return
 	}
-	units.destroy_conversions(&state.unit_conversions)
-	mem.dynamic_arena_destroy(&state.scratch_arena)
-	state^ = {}
+	units.destroy_conversions(&ts.unit_conversions)
+	mem.dynamic_arena_destroy(&ts.scratch_arena)
+	ts^ = {}
 }

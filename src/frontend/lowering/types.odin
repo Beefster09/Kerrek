@@ -7,38 +7,6 @@ import "../../common"
 import "../hir"
 import "../mir"
 
-Any_Struct := mir.Struct_Type {
-	name   = "KAny",
-	fields = {{name = "data", type = .RawPtr}, {name = "type", type = .UInt64}},
-}
-
-Any_Decimal_Struct := mir.Struct_Type {
-	name   = "KAnyDecimal",
-	fields = {
-		{name = "significand", type = .Int256},
-		{name = "digits", type = .UInt8},
-		{name = "scale", type = .Int8},
-	},
-}
-
-Type_Erased_Dynamic_Array := mir.Struct_Type {
-	name   = "KDynArray",
-	fields = {
-		{name = "data", type = .RawPtr},
-		{name = "length", type = .Int64},
-		{name = "capacity", type = .Int64},
-	},
-}
-
-Type_Erased_View := mir.Struct_Type {
-	name   = "KView1",
-	fields = {
-		{name = "data", type = .RawPtr},
-		{name = "lengths", type = .Int64},
-		{name = "strides", type = .Int64},
-	},
-}
-
 create_type_stub :: proc(ctx: ^Translation_Context, type: hir.Type_Definition) {
 	switch type in type {
 	case ^hir.Struct_Type:
@@ -49,8 +17,11 @@ create_type_stub :: proc(ctx: ^Translation_Context, type: hir.Type_Definition) {
 		}
 		ctx.types_by_id[type.id] = out
 	case ^hir.Enum_Type:
+		panic("TODO: enum stubs")
 	case ^hir.Interface:
+		panic("TODO: interface stubs")
 	case ^hir.Distinct_Type:
+	// Nothing to do; distinct only matters during semantic analysis and lowers to underlying type
 	}
 }
 
@@ -111,17 +82,19 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 		case .Boolean:
 			return mir.Primitive_Type.Boolean
 		case .String:
-			return mir.Primitive_Type.String
+		// TODO
 		case .Rune:
 			return mir.Primitive_Type.UInt32
 		case .Byte:
 			return mir.Primitive_Type.UInt8
 		case .AnyDecimal:
-			return &Any_Decimal_Struct
+		// TODO
 		case .TypeID:
 			return mir.Primitive_Type.UInt64
 		case .Any:
-			return &Any_Struct
+		// TODO
+		case .RawPtr:
+			return mir.Primitive_Type.RawPtr
 		}
 
 	case hir.Fixed_Decimal:
@@ -155,9 +128,9 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 		}
 		return arr
 	case ^hir.Dynamic_Array_Type:
-		return &Type_Erased_Dynamic_Array
+	// TODO
 	case ^hir.View_Type:
-		return &Type_Erased_View
+	// TODO
 	case ^hir.Map_Type:
 	case ^hir.Optional_Type:
 	case ^hir.Pointer_Type:

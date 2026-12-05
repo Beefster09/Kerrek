@@ -246,6 +246,15 @@ PRIMITIVE_TYPE_METADATA := [hir.Primitive_Type]struct #all_or_none {
 		signedness = .Unknown,
 		numeric_class = .Unknown,
 	},
+	.RawPtr = {
+		implicitly_to = {.RawPtr, .Any},
+		explicit_group = .Pointers,
+		size_bytes = 8,
+		significant_bits = -1,
+		decimal_digits = -1,
+		signedness = .Not_Applicable,
+		numeric_class = .Not_A_Number,
+	},
 }
 
 
@@ -254,6 +263,7 @@ Explicit_Conversion_Group :: enum {
 	Numeric,
 	String,
 	Boolean,
+	Pointers,
 }
 
 
@@ -415,7 +425,7 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 				     .Any:
 					return true
 
-				case .Boolean, .String, .Rune, .TypeID:
+				case .Boolean, .String, .Rune, .TypeID, .RawPtr:
 					return false
 				}
 			case .Decimal:
@@ -442,7 +452,7 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 			case .Byte:
 				return concrete == .Byte || concrete == .Any
 			case .Nil:
-				return false
+				return concrete == .RawPtr
 			}
 		}
 	}

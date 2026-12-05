@@ -49,6 +49,7 @@ Primitive_Type :: enum u8 {
 	AnyDecimal,
 	TypeID,
 	Any,
+	RawPtr,
 }
 
 Fixed_Decimal :: struct {

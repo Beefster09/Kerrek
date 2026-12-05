@@ -158,7 +158,7 @@ _one :: proc(fb: ^Func_Builder, t: hir.Type) -> mir.Operand {
 			return mir.Constant(f16(1))
 		case .Boolean:
 			return mir.Constant(true)
-		case .Int, .String, .Rune, .Byte, .TypeID, .Any, .AnyDecimal:
+		case .Int, .String, .Rune, .Byte, .TypeID, .Any, .AnyDecimal, .RawPtr:
 		}
 	}
 	fmt.panicf("unsupported type for one: %s", t)
@@ -219,28 +219,44 @@ _lower_constant :: proc(fb: ^Func_Builder, constant: ^hir.Const_Expr) -> mir.Ope
 		assert(analysis.is_pointer(constant.type))
 		return mir.Constant(nil)
 	case hir.Zero_Of:
-		if analysis.is_pointer(constant.type) {
-			return mir.Constant(nil)
-		}
-		if analysis.is_boolean(constant.type) {
-			return mir.Constant(false)
-		}
-		if primitive, ok := analysis.underlying_type(
-			   constant.type,
-		   ).(hir.Type).(hir.Primitive_Type); ok {
-			#partial switch primitive {
+		#partial switch underlying in analysis.underlying_type(constant.type).(hir.Type) {
+		case hir.Primitive_Type:
+			#partial switch underlying {
+			case .Boolean:
+				return mir.Constant(false)
 			case .Byte:
 				return mir.Constant(u8(0))
 			case .Rune:
 				return mir.Constant(u32(0))
+			case .Any:
+				return mir.Constant(nil)
+			case .AnyDecimal:
+			// TODO
+			case .TypeID:
+			// intentionally blank; should panic
+			case:
+				return _materialize_number(fb, exact.RAT_ZERO, underlying)
 			}
-		}
-		_, fixed_decimal := constant.type.(hir.Fixed_Decimal)
-		if fixed_decimal ||
-		   analysis.is_binfloat(constant.type) ||
-		   analysis.is_decimal(constant.type) ||
-		   analysis.is_integer(constant.type) {
-			return _materialize_number(fb, exact.RAT_ZERO, constant.type)
+		case hir.Fixed_Decimal:
+			return _materialize_number(fb, exact.RAT_ZERO, underlying)
+		case ^hir.Optional_Type,
+		     ^hir.Pointer_Type,
+		     ^hir.Map_Type,
+		     ^hir.View_Type,
+		     ^hir.Dynamic_Array_Type:
+			return mir.Constant(nil)
+		case ^hir.Fixed_Array_Type:
+			if analysis.is_zeroable(underlying.elem) {
+				tmp := _new_mut_tmp(fb, underlying)
+				_append_ops(fb, mir.Clear{tmp})
+				return tmp
+			}
+		case ^hir.Struct_Type:
+			if analysis.is_zeroable(hir.Type(underlying)) {
+				tmp := _new_mut_tmp(fb, underlying)
+				_append_ops(fb, mir.Clear{tmp})
+				return tmp
+			}
 		}
 	}
 	fmt.panicf(

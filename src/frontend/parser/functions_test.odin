@@ -39,7 +39,9 @@ test_function_units_are_preserved :: proc(t: ^testing.T) {
 		contents = transmute([]u8)source,
 	}
 	tokens := lexer.tokenize(&sf)
-	ps := Parser_State{tokens = tokens}
+	ps := Parser_State {
+		tokens = tokens,
+	}
 	function := _func_def(&ps)
 
 	testing.expect(t, function != nil)

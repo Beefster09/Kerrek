@@ -8,6 +8,37 @@ import "core:testing"
 import "../../common"
 import "../diagnostics"
 
+_expect_no_tokens :: proc(t: ^testing.T, name, source: string) {
+	contents := strings.clone(source)
+	sf := common.inject_source_file(name, transmute([]u8)contents)
+	tokens := tokenize(sf)
+	defer delete(tokens)
+
+	testing.expectf(
+		t,
+		len(tokens) == 0,
+		"expected %s to produce no tokens, got %d",
+		name,
+		len(tokens),
+	)
+}
+
+@(test)
+test_empty_file :: proc(t: ^testing.T) {
+	sync.lock(&common.Test_Global_State_Lock)
+	defer sync.unlock(&common.Test_Global_State_Lock)
+	defer common.destroy_source_storage_for_testing()
+	_expect_no_tokens(t, "empty file", "")
+}
+
+@(test)
+test_file_with_no_tokens :: proc(t: ^testing.T) {
+	sync.lock(&common.Test_Global_State_Lock)
+	defer sync.unlock(&common.Test_Global_State_Lock)
+	defer common.destroy_source_storage_for_testing()
+	_expect_no_tokens(t, "file with no tokens", " \t\r\n\\\\ comment")
+}
+
 Numeric_Case :: struct {
 	source:      string,
 	raw:         string,

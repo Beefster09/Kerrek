@@ -181,7 +181,7 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 				return .Integer
 			case .Real64, .Real32, .Real16:
 				return .Bin_Float
-			case .Byte, .TypeID, .AnyDecimal:
+			case .Byte, .TypeID, .AnyDecimal, .RawPtr:
 				return .Opaque
 			case .Any:
 				return .Empty

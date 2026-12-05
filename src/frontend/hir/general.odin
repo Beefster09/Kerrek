@@ -14,15 +14,16 @@ Name :: common.Name
 
 
 Module :: struct {
-	entry_point:  ^Func_Definition,
-	types:        []Type_Definition,
-	funcs:        []^Func_Definition,
-	variables:    []^Global_Variable,
-	units:        []^Base_Unit,
-	capabilities: []^Capability,
-	annotations:  []^Annotation_Def,
-	arena:        mem.Dynamic_Arena,
-	allocator:    runtime.Allocator,
+	entry_point:     ^Func_Definition,
+	types:           []Type_Definition,
+	funcs:           []^Func_Definition,
+	variables:       []^Global_Variable,
+	units:           []^Base_Unit,
+	capabilities:    []^Capability,
+	annotations:     []^Annotation_Def,
+	runtime_symbols: map[Identifier]Symbol,
+	arena:           mem.Dynamic_Arena,
+	allocator:       runtime.Allocator,
 }
 
 init :: proc(tu: ^Module) {

@@ -1,9 +1,6 @@
 package analysis
 
 import "base:runtime"
-import "core:fmt"
-import "core:math/big"
-import "core:reflect"
 import "core:strings"
 
 import "../../common"
@@ -81,7 +78,7 @@ materialize_value :: proc(
 		ok := false
 		#partial switch t in real_type {
 		case hir.Primitive_Type:
-			real_value, ok = _materialize_primitive(t, v)
+			real_value, ok = _materialize_primitive_number(t, v)
 		case hir.Fixed_Decimal:
 			if flex, flex_ok := value.type.(resolver.Flexible_Type); flex_ok {
 				real_value, ok = _materialize_decimal(t, v, flex)
@@ -181,7 +178,13 @@ _materialize_decimal :: proc(
 	return result, true
 }
 
-_materialize_primitive :: proc(prim: hir.Primitive_Type, value: exact.Rat) -> (hir.Value, bool) {
+_materialize_primitive_number :: proc(
+	prim: hir.Primitive_Type,
+	value: exact.Rat,
+) -> (
+	hir.Value,
+	bool,
+) {
 	switch prim {
 	case .Real64:
 		return exact.to_float(value, f64), true
@@ -214,7 +217,7 @@ _materialize_primitive :: proc(prim: hir.Primitive_Type, value: exact.Rat) -> (h
 	case .AnyDecimal:
 		panic("TODO: materializing into AnyDecimal")
 
-	case .Boolean, .String, .TypeID, .Any:
+	case .Boolean, .String, .TypeID, .Any, .RawPtr:
 		return nil, false
 	}
 

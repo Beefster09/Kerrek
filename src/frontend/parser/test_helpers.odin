@@ -119,6 +119,26 @@ _test_types_equal :: proc(left, right: ast.Type_Expression) -> bool {
 		return ok &&
 		       node.ownership == other.ownership &&
 		       _test_types_equal(node.to, other.to)
+	case ^ast.Static_Array_Type:
+		other, ok := right.(^ast.Static_Array_Type)
+		if !ok || !_test_types_equal(node.elem, other.elem) || len(node.shape) != len(other.shape) {
+			return false
+		}
+		for dimension, i in node.shape {
+			if !_test_expressions_equal(dimension, other.shape[i]) {
+				return false
+			}
+		}
+		return true
+	case ^ast.Dynamic_Array_Type:
+		other, ok := right.(^ast.Dynamic_Array_Type)
+		return ok && _test_types_equal(node.elem, other.elem)
+	case ^ast.View_Type:
+		other, ok := right.(^ast.View_Type)
+		return ok &&
+		       node.ownership == other.ownership &&
+		       _test_types_equal(node.elem, other.elem) &&
+		       _test_expressions_equal(node.dimensions, other.dimensions)
 	case ^ast.Type_With_Tags:
 		other, ok := right.(^ast.Type_With_Tags)
 		if !ok || !_test_types_equal(node.base, other.base) || len(node.tags) != len(other.tags) {

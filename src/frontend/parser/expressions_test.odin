@@ -54,22 +54,10 @@ EXPRESSION_PARSE_CASES := [?]Expression_Parse_Case {
 	{"-pointer^ ** 2", "-((pointer^) ** 2)"},
 	{"function(1, -2 + 3)", "function(1, ((-2) + 3))"},
 	{"function(1)(2)", "(function(1))(2)"},
-	{
-		"1 + 2 * 3 ** -4 ** 5 - 6 // 7 mod 8",
-		"(((1 + (2 * (3 ** (-(4 ** 5))))) - (6 // 7)) mod 8)",
-	},
-	{
-		"not 1 + 2 * 3 == 4 ** 5 and 6 or 7",
-		"(((not ((1 + (2 * 3)) == (4 ** 5))) and 6) or 7)",
-	},
-	{
-		"1 or 2 and not 3 is_not 4 + 5 * 6",
-		"(1 or (2 and (not (3 is_not (4 + (5 * 6))))))",
-	},
-	{
-		"-1 ** 2 ** 3 * 4 + 5 mod 6 - 7",
-		"((((-(1 ** (2 ** 3))) * 4) + 5) mod (6 - 7))",
-	},
+	{"1 + 2 * 3 ** -4 ** 5 - 6 // 7 mod 8", "(((1 + (2 * (3 ** (-(4 ** 5))))) - (6 // 7)) mod 8)"},
+	{"not 1 + 2 * 3 == 4 ** 5 and 6 or 7", "(((not ((1 + (2 * 3)) == (4 ** 5))) and 6) or 7)"},
+	{"1 or 2 and not 3 is_not 4 + 5 * 6", "(1 or (2 and (not (3 is_not (4 + (5 * 6))))))"},
+	{"-1 ** 2 ** 3 * 4 + 5 mod 6 - 7", "((((-(1 ** (2 ** 3))) * 4) + 5) mod (6 - 7))"},
 	{
 		"1 * 2 mod 3 + 4 * 5 == 6 or not 7 and 8",
 		"((((1 * 2) mod (3 + (4 * 5))) == 6) or ((not 7) and 8))",
@@ -115,7 +103,9 @@ _test_parse_expression :: proc(source: string, file_id: common.Source_ID) -> _Te
 		contents = transmute([]u8)source,
 	}
 	tokens := lexer.tokenize(&sf)
-	ps := Parser_State{tokens = tokens}
+	ps := Parser_State {
+		tokens = tokens,
+	}
 	expr := _expr(&ps)
 	return {expr, ps.error_count, ps.cur_token == len(tokens)}
 }
@@ -151,7 +141,8 @@ test_expression_parsing :: proc(t: ^testing.T) {
 				"source expression %q did not parse completely without errors",
 				tc.source,
 			)
-			expected_ok := expected.expr != nil && expected.error_count == 0 && expected.consumed_all
+			expected_ok :=
+				expected.expr != nil && expected.error_count == 0 && expected.consumed_all
 			testing.expectf(
 				t,
 				expected_ok,

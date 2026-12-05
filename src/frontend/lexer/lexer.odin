@@ -9,13 +9,14 @@ import "core:unicode/utf8"
 import "../../common"
 import "../diagnostics"
 
-@(private = "file")
 _PREALLOC_CAP_FACTOR_MUL :: #config(TOKEN_PREALLOC_FACTOR_MUL, 1)
-@(private = "file")
 _PREALLOC_CAP_FACTOR_DIV :: #config(TOKEN_PREALLOC_FACTOR_DIV, 4)
 
 tokenize :: proc(sf: ^common.Source_File) -> []Token {
-	assert(sf.contents != nil)
+	assert(.Unloaded not_in sf.flags)
+	if len(sf.contents) == 0 {
+		return nil
+	}
 
 	tokens := make(
 		[dynamic]Token,

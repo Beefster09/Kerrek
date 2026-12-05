@@ -616,8 +616,7 @@ _primitive_zero :: proc(type: Comptime_Type) -> common.Primitive_Value {
 				return false
 			case .String:
 				return ""
-
-			case .Any:
+			case .Any, .RawPtr:
 				return Untyped_Nil{}
 			case .TypeID:
 				panic("_primitive_zero(...) should only be called with zeroable types")
@@ -629,4 +628,60 @@ _primitive_zero :: proc(type: Comptime_Type) -> common.Primitive_Value {
 		}
 	}
 	panic("_primitive_zero(...) should only be called with zeroable types")
+}
+
+
+is_static_zero :: proc(expr: hir.Expression) -> bool {
+	type, _, ok := hir.type_and_unit(expr)
+	if !ok || !is_zeroable(type) {
+		return false
+	}
+
+	#partial switch e in expr {
+	case ^hir.Const_Expr:
+		switch value in e.value {
+		case i8:
+			return value == 0
+		case u8:
+			return value == 0
+		case i16:
+			return value == 0
+		case u16:
+			return value == 0
+		case i32:
+			return value == 0
+		case u32:
+			return value == 0
+		case i64:
+			return value == 0
+		case u64:
+			return value == 0
+		case i128:
+			return value == 0
+		case u128:
+			return value == 0
+		case exact.Decimal:
+			return exact.is_one(value.significand)
+		case f16:
+			return value == 0.0
+		case f32:
+			return value == 0.0
+		case f64:
+			return value == 0.0
+		case string:
+			return value == ""
+		case bool:
+			return !value
+		case hir.Nil_Of, hir.Zero_Of:
+			return true
+		}
+	case ^hir.Cast_Expr:
+		return is_static_zero(e.expr)
+	case ^hir.Unit_Conversion_Expr:
+		return is_static_zero(e.expr)
+	case ^hir.Unit_Reinterpret_Expr:
+		return is_static_zero(e.expr)
+	}
+
+	return false
 }

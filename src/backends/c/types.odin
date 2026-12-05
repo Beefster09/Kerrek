@@ -22,7 +22,6 @@ C_PRIMITIVES := [mir.Primitive_Type]string {
 	.Real32  = "float",
 	.Real16  = "KReal16",
 	.Boolean = "bool",
-	.String  = "KString",
 	.RawPtr  = "void*",
 }
 
