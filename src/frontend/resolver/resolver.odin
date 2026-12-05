@@ -62,17 +62,18 @@ init :: proc(res: ^Resolver, project_root := "") {
 
 	res.collections = make(map[Identifier]string, res.allocator)
 	exe_dir, _ := os.get_executable_directory(context.temp_allocator)
+	res.collections["core"], _ = filepath.join({exe_dir, "core"}, res.allocator)
 
 	runtime_path, _ := filepath.join({exe_dir, "core/runtime"}, context.temp_allocator)
 	runtime_pkg, load_rt_err := load_package(res, runtime_path)
 	if load_rt_err != nil {
-		fmt.panicf("cannot load runtime: %s", load_rt_err)
+		fmt.eprintfln("cannot load runtime: %s", load_rt_err)
+		diagnostics.report_and_exit()
 	}
 	res.runtime_pkg = runtime_pkg
 
-	// defining collection after core/runtime loads prevents it from depending on anything else
+	// defining std after core/runtime loads prevents it from depending on anything else
 
-	res.collections["core"], _ = filepath.join({exe_dir, "core"}, res.allocator)
 	res.collections["std"], _ = filepath.join({exe_dir, "std"}, res.allocator)
 }
 

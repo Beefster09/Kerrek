@@ -1,0 +1,11 @@
+import core::unsafe;
+
+struct RawDynamicArray {
+	data: unsafe.RawPtr;
+	length: UInt64;
+	capacity: UInt64;
+}
+
+func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UInt64) {
+
+}

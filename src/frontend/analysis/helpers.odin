@@ -63,8 +63,8 @@ eval_const_int :: proc(
 	int,
 	bool,
 ) {
-	switch evaluated in evaluate(ts, expr, scope, hir.Primitive_Type.Int) {
-	case Comptime_Value:
+	if evaluated, is_const := evaluate(ts, expr, scope, hir.Primitive_Type.Int).(Comptime_Value);
+	   is_const {
 		if strict {
 			// TODO: check that the type of the expression is sufficiently int-ish
 		}
@@ -87,7 +87,7 @@ eval_const_int :: proc(
 				"this expression is not numeric",
 			)
 		}
-	case hir.Expression, ^resolver.Import:
+	} else {
 		diagnostics.emit(
 			.Cannot_Materialize_Value,
 			ast.span(expr),
@@ -107,8 +107,12 @@ eval_const_str :: proc(
 	string,
 	bool,
 ) {
-	switch evaluated in evaluate(ts, expr, scope, hir.Primitive_Type.String) {
-	case Comptime_Value:
+	if evaluated, is_const := evaluate(
+		   ts,
+		   expr,
+		   scope,
+		   hir.Primitive_Type.String,
+	   ).(Comptime_Value); is_const {
 		if strict {
 			// TODO: check that the type of the expression is sufficiently string-ish
 		}
@@ -121,7 +125,7 @@ eval_const_str :: proc(
 				"this expression does not evaluate to a string",
 			)
 		}
-	case hir.Expression, ^resolver.Import:
+	} else {
 		diagnostics.emit(
 			.Cannot_Materialize_Value,
 			ast.span(expr),
@@ -130,4 +134,32 @@ eval_const_str :: proc(
 	}
 
 	return "", false
+}
+
+
+eval_type_arg :: proc(
+	ts: ^Translation_State,
+	expr: ast.Expression,
+	scope: resolver.Scope,
+) -> hir.Type {
+	if evaluated, is_const := evaluate(ts, expr, scope, hir.Primitive_Type.Int).(hir.Expression);
+	   is_const {
+		if type, ok := evaluated.(hir.Type); ok {
+			return type
+		} else {
+			diagnostics.emit(
+				.Invalid_Type_Argument,
+				ast.span(expr),
+				"this expression is not a type",
+			)
+		}
+	} else {
+		diagnostics.emit(
+			.Invalid_Type_Argument,
+			ast.span(expr),
+			"this expression is not known at compile time",
+		)
+	}
+
+	return nil
 }

@@ -1,0 +1,3 @@
+foreign "C" {
+	func calloc(num: UInt64, size: UInt64);
+}

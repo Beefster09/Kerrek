@@ -18,6 +18,7 @@ _write_functions :: proc(b: ^Backend, module: ^mir.Module) {
 }
 
 _define_func :: proc(b: ^Backend, func: ^mir.Function) {
+	fmt.wprintfln(b.w, "// %s(...)", func.name)
 	_write_func_signature(b, func)
 	io.write_string(b.w, " {\n")
 

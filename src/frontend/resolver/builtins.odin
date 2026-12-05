@@ -69,6 +69,7 @@ BUILTINS := [?]Builtin {
 	{name = "AnyDecimal", kind = .Primitive_Type}, // prob will go in RTTI eventually...
 	{name = "TypeID", kind = .Primitive_Type, namespace = .RTTI},
 	{name = "Any", kind = .Primitive_Type, namespace = .RTTI},
+	{name = "RawPtr", kind = .Primitive_Type, namespace = .Unsafe},
 	{name = "Pointer", kind = .Parametric_Type, namespace = .Unsafe},
 	// Annotations.
 	{name = "doc", kind = .Annotation},

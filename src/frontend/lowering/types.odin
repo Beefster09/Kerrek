@@ -82,17 +82,17 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 		case .Boolean:
 			return mir.Primitive_Type.Boolean
 		case .String:
-		// TODO
+			return get_runtime_type(ctx, "RawString")
 		case .Rune:
 			return mir.Primitive_Type.UInt32
 		case .Byte:
 			return mir.Primitive_Type.UInt8
 		case .AnyDecimal:
-		// TODO
+			return get_runtime_type(ctx, "RawAnyDecimal")
 		case .TypeID:
 			return mir.Primitive_Type.UInt64
 		case .Any:
-		// TODO
+			return get_runtime_type(ctx, "RawAny")
 		case .RawPtr:
 			return mir.Primitive_Type.RawPtr
 		}
@@ -128,12 +128,23 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 		}
 		return arr
 	case ^hir.Dynamic_Array_Type:
-	// TODO
+		return get_runtime_type(ctx, "RawDynamicArray")
 	case ^hir.View_Type:
-	// TODO
+		if type.dimensions == 1 {
+			return get_runtime_type(ctx, "RawSlice")
+		} else {
+			panic("TODO: MIR lowering for multidimensional views")
+		}
 	case ^hir.Map_Type:
 	case ^hir.Optional_Type:
 	case ^hir.Pointer_Type:
+		if type.ownership == .Weak {
+			panic("TODO: MIR lowering for weak pointers")
+		} else {
+			ptr := new(mir.Pointer_Type, ctx.allocator)
+			ptr.to = lower_type(ctx, type.to)
+			return ptr
+		}
 	case ^hir.Tagged_Type:
 	case ^hir.Func_Type:
 	}

@@ -1,0 +1,6 @@
+import core::unsafe;
+
+struct RawString {
+	data: unsafe.Pointer(Byte);
+	length: UInt64;
+}

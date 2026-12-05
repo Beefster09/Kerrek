@@ -179,6 +179,7 @@ Keyword :: enum {
 	Struct,
 	Interface,
 	Impl,
+	Foreign,
 	Func,
 	Type_Of,
 	Size_Of,
@@ -208,8 +209,6 @@ Keyword :: enum {
 	Owned,
 	Shared,
 	Weak,
-	// note to Codex for purposes of porting: unsafe_ptr was intentionally removed
-	// unsafe pointers are going to be exposed via package intrinsics:unsafe
 }
 
 @(rodata)
@@ -241,6 +240,7 @@ KEYWORD_STRINGS := [Keyword]string {
 	.Struct      = "struct",
 	.Interface   = "interface",
 	.Impl        = "impl",
+	.Foreign     = "foreign",
 	.Func        = "func",
 	.Type_Of     = "type_of",
 	.Size_Of     = "size_of",

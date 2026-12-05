@@ -131,8 +131,8 @@ func main() {
 
 
 func fhqwhgads() {
-	let voxels: [#3][3]UInt8;
-	let crazy: [#16; owned]String;
+	\\ let voxels: [#3][3]UInt8;
+	\\ let crazy: [#16; owned]String;
 	let matrix: [4,4]Real32;
 	let crap: [dynamic]Rune;
 }

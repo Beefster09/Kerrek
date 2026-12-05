@@ -1,0 +1,17 @@
+import core::bootstrap/clib;
+import core::unsafe;
+
+struct RawSlice {
+	data: unsafe.RawPtr;
+	size: UInt64;
+	stride: Int64;
+}
+
+
+func raw_slice_create(count: UInt64, elem_size: UInt64) -> RawSlice {
+	let result: RawSlice = ...;
+	result.data = clib.calloc(count, elem_size);
+	result.size = count;
+	result.stride = Int64(elem_size);
+	return result;
+}

@@ -17,15 +17,15 @@ contexts:
       scope: keyword.control.conditional.kerrek
     - match: '\b(loop|step|in|continue|break|return|fail|recover|defer|with)\b'
       scope: keyword.control.kerrek
-    - match: '\b(using|let|const|type|enum|map|struct|interface|impl|func|unit|per|to|from|fact|capability|requires|annotation)\b'
+    - match: '\b(using|let|const|type|enum|map|struct|interface|impl|func|unit|per|to|from|fact|capability|requires|annotation|foreign)\b'
       scope: keyword.other.kerrek
     - match: '\b(reinterpret|as|is_not|is|and|or|not|mod)\b'
       scope: keyword.operator.word.kerrek
     - match: '\b(dynamic|future|owned|shared|weak)\b|\^'
       scope: storage.modifier.kerrek
-    - match: '\b(nil|zero|true|false|context)\b'
+    - match: '\b(nil|zero|true|false|context|\.{3})\b'
       scope: constant.language.kerrek
-    - match: '\b(Int(128|64|32|16|8)?|UInt(128|64|32|16|8)|Real(64|32|16)|Decimal|Byte|Boolean|String|Rune)\b'
+    - match: '\b(Int(128|64|32|16|8)?|UInt(128|64|32|16|8)|Real(64|32|16)|(Any)?Decimal|Byte|Boolean|String|Rune)\b'
       scope: storage.type.builtin.kerrek
     - match: '`\S+`|\b[\w_]+\b'
       scope: identifier.kerrek
@@ -57,7 +57,7 @@ contexts:
       scope: punctuation.terminator.kerrek
     - match: '='
       scope: keyword.operator.assignment.kerrek
-    - match: '(\||\:|\,|->|\.{2,3})'
+    - match: '(\||\:|\,|->|\.{2}[<=]?)'
       scope: punctuation.separator.kerrek
     - match: '\.'
       scope: punctuation.accessor.kerrek

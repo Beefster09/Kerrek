@@ -1,0 +1,7 @@
+
+
+struct RawAnyDecimal {
+	significand: Int128;
+	digits: UInt8;
+	scale: Int8;
+}

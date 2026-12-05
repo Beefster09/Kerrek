@@ -1,5 +1,6 @@
 package analysis
 
+import "base:builtin"
 import "core:fmt"
 import "core:io"
 import "core:math/big"
@@ -70,7 +71,9 @@ build_type :: proc(
 	case ^ast.Type_With_Args:
 		symbol := resolve(ts, scope, node.base)
 		builtin, is_builtin := symbol.(^resolver.Builtin)
-		if !is_builtin || builtin.kind != .Parametric_Type {
+		if is_builtin && builtin.kind == .Parametric_Type {
+			return _build_parametric_builtin_type(ts, builtin, node, scope)
+		} else {
 			if symbol != nil {
 				diagnostics.emit(
 					.Not_Parametric_Type,
@@ -82,82 +85,7 @@ build_type :: proc(
 			return nil, false
 		}
 
-		// TEMP: Decimal is hard-coded as the only parametric type
-
-		if len(node.args) != 2 {
-			diagnostics.emit(
-				.Type_Argument_Count_Mismatch,
-				node.span,
-				"'%s' expects 2 type arguments, got %d",
-				builtin.name,
-				len(node.args),
-			)
-			return nil, false
-		}
-
-		digits: int
-		scale: int
-		args_ok := true
-		for arg, index in node.args {
-			if arg.name != nil {
-				diagnostics.emit(
-					.Named_Type_Argument,
-					arg.span,
-					"type arguments must be positional",
-				)
-				args_ok = false
-				continue
-			}
-
-			argument_value, argument_ok := eval_const_int(ts, arg.expr, scope)
-
-			if !argument_ok {
-				args_ok = false
-				continue
-			}
-
-			if index == 0 {
-				digits = argument_value
-			} else {
-				scale = argument_value
-			}
-		}
-
-		if !args_ok {
-			return nil, false
-		}
-		if digits <= 0 {
-			diagnostics.emit(.Invalid_Decimal_Digits, node.args[0].span, "digits must be positive")
-			return nil, false
-		}
-		if digits > hir.MAX_DECIMAL_DIGITS {
-			diagnostics.emit(
-				.Invalid_Decimal_Digits,
-				node.args[0].span,
-				"exceeds maximum digits (%d > %d)",
-				digits,
-				hir.MAX_DECIMAL_DIGITS,
-			)
-			return nil, false
-		}
-		if scale < hir.MIN_DECIMAL_SCALE || scale > hir.MAX_DECIMAL_SCALE {
-			diagnostics.emit(
-				.Invalid_Decimal_Scale,
-				node.args[0].span,
-				"decimal scale is outside valid range (%d not_in %d ..= %d",
-				scale,
-				hir.MIN_DECIMAL_SCALE,
-				hir.MAX_DECIMAL_SCALE,
-			)
-			return nil, false
-		}
-
-		dec_type := hir.Fixed_Decimal {
-			digits    = u8(digits),
-			scale     = i8(scale),
-			magnitude = f32(digits),
-		}
-		return dec_type, true
+	// TEMP: Decimal is hard-coded as the only parametric type
 
 	case ^ast.Generic_Type:
 		bound: hir.Type
@@ -363,6 +291,8 @@ _primitive_type :: proc(builtin: ^resolver.Builtin) -> (hir.Primitive_Type, bool
 		return .Rune, true
 	case "Byte":
 		return .Byte, true
+	case "RawPtr":
+		return .RawPtr, true
 	case "Any":
 		return .Any, true
 	case "AnyDecimal":
@@ -372,6 +302,120 @@ _primitive_type :: proc(builtin: ^resolver.Builtin) -> (hir.Primitive_Type, bool
 	}
 
 	return {}, false
+}
+
+_build_parametric_builtin_type :: proc(
+	ts: ^Translation_State,
+	builtin: ^resolver.Builtin,
+	node: ^ast.Type_With_Args,
+	scope: resolver.Scope,
+) -> (
+	hir.Type,
+	bool,
+) {
+	switch builtin.name {
+	case "Decimal":
+		if len(node.args) != 2 {
+			diagnostics.emit(
+				.Type_Argument_Count_Mismatch,
+				node.span,
+				"'%s' expects 2 type arguments, got %d",
+				builtin.name,
+				len(node.args),
+			)
+			return nil, false
+		}
+
+		digits: int
+		scale: int
+		args_ok := true
+		for arg, index in node.args {
+			if arg.name != nil {
+				diagnostics.emit(
+					.Named_Type_Argument,
+					arg.span,
+					"type arguments must be positional",
+				)
+				args_ok = false
+				continue
+			}
+
+			argument_value, argument_ok := eval_const_int(ts, arg.expr, scope)
+
+			if !argument_ok {
+				args_ok = false
+				continue
+			}
+
+			if index == 0 {
+				digits = argument_value
+			} else {
+				scale = argument_value
+			}
+		}
+
+		if !args_ok {
+			return nil, false
+		}
+		if digits <= 0 {
+			diagnostics.emit(.Invalid_Decimal_Digits, node.args[0].span, "digits must be positive")
+			return nil, false
+		}
+		if digits > hir.MAX_DECIMAL_DIGITS {
+			diagnostics.emit(
+				.Invalid_Decimal_Digits,
+				node.args[0].span,
+				"exceeds maximum digits (%d > %d)",
+				digits,
+				hir.MAX_DECIMAL_DIGITS,
+			)
+			return nil, false
+		}
+		if scale < hir.MIN_DECIMAL_SCALE || scale > hir.MAX_DECIMAL_SCALE {
+			diagnostics.emit(
+				.Invalid_Decimal_Scale,
+				node.args[0].span,
+				"decimal scale is outside valid range (%d not_in %d ..= %d)",
+				scale,
+				hir.MIN_DECIMAL_SCALE,
+				hir.MAX_DECIMAL_SCALE,
+			)
+			return nil, false
+		}
+
+		dec_type := hir.Fixed_Decimal {
+			digits    = u8(digits),
+			scale     = i8(scale),
+			magnitude = f32(digits),
+		}
+		return dec_type, true
+
+	case "Pointer":
+		if len(node.args) != 1 {
+			diagnostics.emit(
+				.Type_Argument_Count_Mismatch,
+				node.span,
+				"'%s' expects 1 type argument, got %d",
+				builtin.name,
+				len(node.args),
+			)
+			return nil, false
+		}
+
+		to := eval_type_arg(ts, node.args[0].expr, scope)
+		if to == nil {
+			return nil, false
+		}
+
+		ptr := new(hir.Pointer_Type, ts.output.allocator)
+		ptr^ = {
+			to        = to,
+			ownership = .Unsafe,
+		}
+		return ptr, true
+	}
+
+	fmt.panicf("Builtin parametric type '%s' not implemented", builtin.name)
 }
 
 underlying_type :: proc(t: Comptime_Type) -> Comptime_Type {

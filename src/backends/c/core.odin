@@ -83,12 +83,9 @@ destroy :: proc(b: ^Backend) {
 PRELUDE := #load("runtime/prelude.h")
 @(rodata)
 ENTRY := #load("runtime/entry.c")
-@(rodata)
-STRINGLIB := #load("runtime/string.c")
 
 output :: proc(b: ^Backend, module: ^mir.Module) -> iface.Error {
 	io.write(b.w, PRELUDE)
-	io.write(b.w, STRINGLIB)
 	_write_types(b, module)
 	_write_globals(b, module)
 	_write_functions(b, module)

@@ -216,7 +216,7 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 	if root == nil {
 		diag := diagnostics.emit(
 			.Malformed_Import,
-			common.merge_spans(path[0].span, last_path_elem.span),
+			common.merge_spans(path[0].span if len(path) > 0 else kw[0].span, last_path_elem.span),
 			"import does not have an explicit root",
 		)
 		diagnostics.suggest(
