@@ -98,7 +98,7 @@ Foreign_Function :: struct {
 	using header:      _Symbol_Header,
 	ast:               ^ast.Func_Signature,
 	hir:               ^hir.Foreign_Function,
-	abi_id:            string,
+	abi_id:            Identifier,
 	block_annotations: []^ast_pkg.Annotation,
 }
 

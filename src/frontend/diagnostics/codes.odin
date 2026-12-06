@@ -181,6 +181,10 @@ Code :: enum {
 	Assignment_Type_Mismatch,
 	// A fixed array has an invalid shape
 	Invalid_Array_Shape,
+	// a foreign function was defined without a name
+	Unnamed_Foreign_Function,
+	// the given field name is not a valid member of the expression
+	Invalid_Field_Access,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -614,6 +618,16 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "A fixed array has an invalid shape",
+	},
+	.Unnamed_Foreign_Function = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a foreign function was defined without a name",
+	},
+	.Invalid_Field_Access = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "the given field name is not a valid member of the expression",
 	},
 	// MISC
 	.Not_Implemented = {

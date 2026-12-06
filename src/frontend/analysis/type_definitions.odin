@@ -58,9 +58,10 @@ _build_struct :: proc(
 
 	struct_type := new(hir.Struct_Type)
 	struct_type^ = {
-		span = src.span,
-		id   = id,
-		name = name,
+		span   = src.span,
+		id     = id,
+		name   = name,
+		fields = fields,
 	}
 	return struct_type
 }

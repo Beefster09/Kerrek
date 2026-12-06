@@ -209,10 +209,13 @@ _foreign_block :: proc(ps: ^Parser_State) -> ^ast.Foreign_Block {
 		return nil
 	}
 
+	abi_id, intern_err := strings.intern_get(&common.ident_intern, abi_str.value)
+	assert(intern_err == nil, "unable to intern foreign ABI id")
+
 	foreign_block := new(ast.Foreign_Block)
 	foreign_block^ = {
 		span      = common.merge_spans(start[0].span, rb[0].span),
-		abi_id    = strings.clone(abi_str.value),
+		abi_id    = common.Identifier(abi_id),
 		functions = funcs[:],
 	}
 	return foreign_block

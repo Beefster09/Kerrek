@@ -759,7 +759,7 @@ is_nilable :: proc(typ: Comptime_Type) -> bool {
 fmt_comptime_type :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 	assert(arg.id == Comptime_Type)
 	switch verb {
-	case 's':
+	case 's', 'v':
 		write_comptime_type(fi.writer, (cast(^Comptime_Type)arg.data)^)
 		return true
 	}
@@ -770,7 +770,7 @@ fmt_comptime_type :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 fmt_realized_type :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 	assert(arg.id == hir.Type)
 	switch verb {
-	case 's':
+	case 's', 'v':
 		write_type(fi.writer, (cast(^hir.Type)arg.data)^)
 		return true
 	}
@@ -931,5 +931,14 @@ write_type :: proc(w: io.Writer, type: hir.Type) {
 		}
 
 	case ^hir.Generic_Type:
+		io.write_string(w, "$")
+		io.write_string(w, string(type.name))
+		if type.bound != nil {
+			io.write_string(w, "/")
+			write_type(w, type.bound)
+		}
+
+	case:
+		io.write_string(w, "⟪missing type⟫")
 	}
 }

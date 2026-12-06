@@ -119,6 +119,19 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 	suffixes: for {
 		tok, ok := _peek(ps)
 		switch tok.what {
+		case Punctuation.Dot:
+			ps.cur_token += 1
+			field_name, ok := _name(ps)
+			if !ok {
+				return nil
+			}
+			field_expr := new(ast.Field_Access_Expr)
+			field_expr^ = {
+				span  = common.merge_spans(ast.span(atom), field_name.span),
+				base  = atom,
+				field = field_name,
+			}
+			atom = field_expr
 		case Punctuation.Caret:
 			ps.cur_token += 1
 			deref_expr := new(ast.Dereference_Expr)

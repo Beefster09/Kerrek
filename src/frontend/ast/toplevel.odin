@@ -79,7 +79,7 @@ Global_Variable :: struct {
 
 Foreign_Block :: struct {
 	span:        Span,
-	abi_id:      string,
+	abi_id:      common.Identifier,
 	functions:   []^Func_Signature,
 	annotations: []^Annotation,
 }

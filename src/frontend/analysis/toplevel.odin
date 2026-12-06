@@ -116,7 +116,13 @@ ensure_toplevel_symbol_processed :: proc(
 		}
 
 	case ^resolver.Foreign_Function:
-		panic("TODO: foreign funcs")
+		err := translate_function_signature(ts, symbol, symbol.defined_in)
+		if err != .OK {
+			return .Malformed
+		}
+		if symbol.hir == nil { 	// this will eventually become an assert
+			return .Not_Implemented
+		}
 
 	case ^resolver.Constant:
 		#partial switch evaluated in evaluate(ts, symbol.ast.expr, symbol.defined_in) {

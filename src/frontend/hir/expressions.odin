@@ -223,7 +223,7 @@ Const_Expr :: struct {
 Field_Access_Expr :: struct {
 	using _: _Expr_Header,
 	base:    Expression,
-	field:   Identifier,
+	field:   Name,
 }
 
 Enum_Value :: struct {

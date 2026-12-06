@@ -78,16 +78,19 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		case mir.Constant:
 			panic("cannot take a field of a MIR constant")
 		case mir.Temp:
-			return mir.Field_Of{base = expr, field = node.field}
+			return mir.Field_Of{base = expr, field = node.field.id}
 		case mir.Local_Var:
-			return mir.Field_Of{base = expr, field = node.field}
+			return mir.Field_Of{base = expr, field = node.field.id}
 		case mir.Global_Var:
-			return mir.Field_Of{base = expr, field = node.field}
+			return mir.Field_Of{base = expr, field = node.field.id}
 		case mir.Parameter:
-			return mir.Field_Of{base = expr, field = node.field}
+			return mir.Field_Of{base = expr, field = node.field.id}
 		case mir.Field_Of:
+			panic("TODO: fields of fields")
 		case mir.Index_Of:
+			panic("TODO: fields of indices")
 		case mir.Dereferenced:
+			panic("TODO: fields of pointers")
 		}
 
 	case ^hir.Enum_Value:

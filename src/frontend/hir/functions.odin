@@ -23,8 +23,8 @@ Foreign_Function :: struct {
 	flags:        Func_Flags,
 	annotations:  []^Annotation,
 	type:         ^Func_Type,
-	link_name:    string,
-	abi_id:       string,
+	link_name:    Identifier,
+	abi_id:       Identifier,
 }
 
 Static_Func :: union {
@@ -59,7 +59,11 @@ Func_Flag :: enum {
 }
 
 
-func_derive_type :: proc(func: ^Func_Definition, allocator: runtime.Allocator) {
+func_derive_type :: proc(
+	func: ^$FN,
+	allocator: runtime.Allocator,
+) where FN == Func_Definition ||
+	FN == Foreign_Function {
 	assert(func != nil)
 
 	type := new(Func_Type, allocator)

@@ -18,11 +18,12 @@ Func_Translation_Error :: enum {
 
 translate_function_signature :: proc(
 	ts: ^Translation_State,
-	symbol: ^resolver.Function,
+	symbol: ^$FN,
 	scope: resolver.Scope,
 ) -> (
 	err: Func_Translation_Error,
-) {
+) where FN == resolver.Function ||
+	FN == resolver.Foreign_Function {
 	err = .Invalid_Types
 	func := symbol.ast
 
@@ -135,26 +136,55 @@ translate_function_signature :: proc(
 	if func.requires != nil {
 	}
 
-	symbol.hir = new(hir.Func_Definition, ts.output.allocator)
-	symbol.hir^ = {
-		span        = func.span,
-		id          = symbol.id,
-		name        = func.name,
-		params      = slice.mapper(
-			params[:],
-			proc(p: ^resolver.Formal_Parameter) -> ^hir.Formal_Parameter {
-				return p.hir
-			},
-			ts.output.allocator,
-		),
-		ret         = return_value,
-		err         = err_type,
-		flags       = flags,
-		requires    = requires,
-		annotations = annotations[:],
+	when FN == resolver.Function {
+		symbol.hir = new(hir.Func_Definition, ts.output.allocator)
+		symbol.hir^ = {
+			span        = func.span,
+			id          = symbol.id,
+			name        = func.name,
+			params      = slice.mapper(
+				params[:],
+				proc(p: ^resolver.Formal_Parameter) -> ^hir.Formal_Parameter {
+					return p.hir
+				},
+				ts.output.allocator,
+			),
+			ret         = return_value,
+			err         = err_type,
+			flags       = flags,
+			requires    = requires,
+			annotations = annotations[:],
+		}
+		append(&ts.pending_bodies, Pending_Function_Body{func = symbol, root_scope = params_scope})
+		append(&ts.hir_items.funcs, symbol.hir)
+	} else {
+		fn_name, has_name := func.name.?
+		if !has_name {
+			diagnostics.emit(
+				.Unnamed_Foreign_Function,
+				func.span,
+				"foreign functions cannot be anonymous",
+			)
+		}
+		symbol.hir = new(hir.Foreign_Function, ts.output.allocator)
+		symbol.hir^ = {
+			span        = func.span,
+			id          = symbol.id,
+			name        = fn_name,
+			params      = slice.mapper(
+				params[:],
+				proc(p: ^resolver.Formal_Parameter) -> ^hir.Formal_Parameter {
+					return p.hir
+				},
+				ts.output.allocator,
+			),
+			ret         = return_value,
+			err         = err_type,
+			flags       = flags,
+			requires    = requires,
+			annotations = annotations[:],
+		}
 	}
-	append(&ts.pending_bodies, Pending_Function_Body{func = symbol, root_scope = params_scope})
-	append(&ts.hir_items.funcs, symbol.hir)
 
 	hir.func_derive_type(symbol.hir, ts.output.allocator)
 	return .OK
@@ -176,14 +206,15 @@ build_function_body :: proc(
 
 _process_func_annotations :: proc(
 	ts: ^Translation_State,
-	symbol: ^resolver.Function,
+	symbol: ^$FN,
 	scope: resolver.Scope,
 ) -> (
 	hir.Func_Flags,
 	[]^hir.Annotation,
-) {
+) where FN == resolver.Function ||
+	FN == resolver.Foreign_Function {
 	D :: struct {
-		symbol: ^resolver.Function,
+		symbol: ^FN,
 		flags:  hir.Func_Flags,
 	}
 	d := D {
@@ -200,46 +231,54 @@ _process_func_annotations :: proc(
 		d := cast(^D)data
 		switch name {
 		case "pure":
-			if len(annotation.args) > 0 {
-				diagnostics.emit(
-					.Annotation_Arity_Mismatch,
-					annotation.base.span,
-					"builtin annotation @pure does not take arguments",
-				)
-				return false
-			}
-			d.flags |= {.Pure}
-			diagnostics.emit(
-				.Not_Implemented,
-				diagnostics.Level.Notice,
-				annotation.span,
-				"pure function verification is not yet implemented",
-			)
-			return true
-		case "deprecated":
-			switch len(annotation.args) {
-			case 0:
-				d.symbol.deprecated_msg = ""
-			case 1:
-				if msg, ok := eval_const_str(ts, annotation.args[0].expr, scope); ok {
-					d.symbol.deprecated_msg = msg
+			when FN == resolver.Function {
+				if len(annotation.args) > 0 {
+					diagnostics.emit(
+						.Annotation_Arity_Mismatch,
+						annotation.base.span,
+						"builtin annotation @pure does not take arguments",
+					)
+					return false
 				}
-				return true
-			case 2:
+				d.flags |= {.Pure}
 				diagnostics.emit(
-					.Annotation_Arity_Mismatch,
-					annotation.base.span,
-					"builtin annotation @deprecated does takes 0 or 1 arguments",
+					.Not_Implemented,
+					diagnostics.Level.Notice,
+					annotation.span,
+					"pure function verification is not yet implemented",
 				)
+				return true
+			}
+		case "deprecated":
+			when FN == resolver.Function {
+				switch len(annotation.args) {
+				case 0:
+					d.symbol.deprecated_msg = ""
+				case 1:
+					if msg, ok := eval_const_str(ts, annotation.args[0].expr, scope); ok {
+						d.symbol.deprecated_msg = msg
+					}
+					return true
+				case 2:
+					diagnostics.emit(
+						.Annotation_Arity_Mismatch,
+						annotation.base.span,
+						"builtin annotation @deprecated does takes 0 or 1 arguments",
+					)
+				}
 			}
 		case "calling_convention":
 			panic("TODO: @calling_convention")
 		case "doc":
+			panic("TODO: @doc")
+		case "linkage":
+			panic("TODO: @linkage")
 		case:
 			diagnostics.emit(
 				.Invalid_Annotation_Target,
 				annotation.base.span,
-				"builtin annotation '%s' cannot be applied to functions",
+				"builtin annotation '%s' cannot be applied to " +
+				("foreign functions" when FN == resolver.Foreign_Function else "functions"),
 				name,
 			)
 		}

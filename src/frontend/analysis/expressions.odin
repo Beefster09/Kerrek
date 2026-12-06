@@ -191,6 +191,9 @@ evaluate :: proc(
 	case ^ast.Name_Expr:
 		return _eval_name_expr(ts, node, scope)
 
+	case ^ast.Field_Access_Expr:
+		return _eval_field_access(ts, node, scope)
+
 	case ^ast.Unit_Reinterpret_Expr:
 		new_unit: hir.Realized_Unit
 		switch unit in node.new_unit {
@@ -250,8 +253,6 @@ evaluate :: proc(
 	case ^ast.Placeholder_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Typed_Zero_Expr:
-		return _not_implemented(ts, node)
-	case ^ast.Field_Access_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Implicit_Enum_Expr:
 		return _not_implemented(ts, node)
@@ -396,6 +397,136 @@ _eval_name_expr :: proc(
 	}
 
 	// no diagnostic message required for nil; was already emitted by resolve proc
+
+	return hir.Expression(poison(ts, node.span))
+}
+
+_eval_field_access :: proc(
+	ts: ^Translation_State,
+	node: ^ast.Field_Access_Expr,
+	scope: resolver.Scope,
+) -> Eval_Result {
+	switch base in evaluate(ts, node.base, scope) {
+	case Comptime_Value:
+	case hir.Expression:
+		type, _, ok := hir.type_and_unit(base)
+		if !ok {
+			if _, is_poison := base.(^hir.Poison); !is_poison {
+				diagnostics.emit(
+					.TBD,
+					hir.span(base),
+					"field access is not possible on expressions which do not return values",
+				)
+			}
+			return nil
+		}
+
+		_access_field :: proc(
+			ts: ^Translation_State,
+			of: hir.Type,
+			base: hir.Expression,
+			node: ^ast.Field_Access_Expr,
+			deref_count: int = 0,
+		) -> hir.Expression {
+			switch type in of {
+			case ^hir.Struct_Type:
+				for sfield in type.fields {
+					if sfield.name.id == node.field.id {
+						fa := new(hir.Field_Access_Expr, ts.output.allocator)
+						fa^ = {
+							span  = node.span,
+							type  = sfield.type,
+							// unit = sfield.unit, // TODO
+							unit  = nil, // TEMP
+							base  = base,
+							field = node.field,
+						}
+						return fa
+					}
+				}
+
+				diagnostics.emit(
+					.Invalid_Field_Access,
+					node.field.span,
+					"field '%s' does not exist on struct %s",
+					node.field.id,
+					type.name.id,
+				)
+			case ^hir.Enum_Type:
+				panic("TODO: enum field access? does it even make sense?")
+			case ^hir.Distinct_Type:
+				return _access_field(ts, type.underlying, base, node, deref_count)
+			case ^hir.Interface:
+				panic("TODO: hir syntactic sugar on interface field access and calls")
+			case ^hir.Fixed_Array_Type:
+				panic("TODO: xyzw access and swizzles on 1D arrays up to length 4")
+			case ^hir.Optional_Type:
+				panic("TODO: field access on optionals")
+			case ^hir.Pointer_Type:
+				if deref_count >= 1 {
+					diag := diagnostics.emit(
+						.Invalid_Field_Access,
+						node.field.span,
+						"field access through a pointer is only allowed one layer deep",
+					)
+					type, _, _ := hir.type_and_unit(base)
+					diagnostics.reference(
+						diag,
+						hir.span(base),
+						"base expression has type %s",
+						type,
+					)
+					return nil
+				}
+				return _access_field(ts, type.to, base, node, deref_count + 1)
+			case ^hir.Tagged_Type:
+				return _access_field(ts, type.base, base, node, deref_count)
+
+			case hir.Primitive_Type:
+				#partial switch type {
+				case .Any:
+					panic("TODO: fields on Any")
+				case .AnyDecimal:
+					panic("TODO: fields on AnyDecimal")
+				}
+			case hir.Fixed_Decimal,
+			     ^hir.Generic_Type,
+			     ^hir.Func_Type,
+			     ^hir.Dynamic_Array_Type,
+			     ^hir.View_Type,
+			     ^hir.Map_Type:
+			}
+
+			diagnostics.emit(
+				.Invalid_Field_Access,
+				node.field.span,
+				"field access not allowed on expressions of type %s",
+				of,
+			)
+
+			return nil
+		}
+
+		fa := _access_field(ts, type, base, node)
+		if fa != nil {
+			return fa
+		}
+
+	case ^resolver.Import:
+		if symbol, ok := base.pkg.defined_symbols[node.field.id]; ok {
+			if symbol != nil {
+				ensure_toplevel_symbol_processed(ts, symbol)
+			} else {
+				diagnostics.emit(
+					.Unresolved_Name,
+					node.field.span,
+					"'%s' is not a defined symbol of imported package '%s'",
+					node.field.id,
+					base.namespace,
+				)
+			}
+		}
+	}
 
 	return hir.Expression(poison(ts, node.span))
 }
