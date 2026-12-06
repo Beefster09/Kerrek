@@ -3,16 +3,31 @@ package parser
 import "../../common"
 import "../ast"
 import "../diagnostics"
+import "core:strings"
 
 
 _func_def :: proc(ps: ^Parser_State) -> ^ast.Func_Definition {
+	return #force_inline _func_def_or_sig(ps, ast.Func_Definition)
+}
+
+_func_signature :: proc(ps: ^Parser_State) -> ^ast.Func_Signature {
+	return #force_inline _func_def_or_sig(ps, ast.Func_Signature)
+}
+
+_func_def_or_sig :: proc(
+	ps: ^Parser_State,
+	$T: typeid,
+) -> ^T where T == ast.Func_Definition ||
+	T == ast.Func_Signature {
 	func_keyword, has_keyword := _match(ps, Keyword.Func)
 	assert(has_keyword)
 
-	func_name, ok := _match1(ps, Identifier)
-	if !ok {
-		_error_here(ps, "expected function name")
-		return nil
+	func_name, has_name := _match1(ps, Identifier)
+	when T == ast.Func_Definition {
+		if !has_name {
+			_error_here(ps, "expected function name")
+			return nil
+		}
 	}
 
 	params, has_param_list := _param_list(ps)
@@ -71,24 +86,41 @@ _func_def :: proc(ps: ^Parser_State) -> ^ast.Func_Definition {
 
 	// TODO: capabilities, defer with, etc...
 
-	body := _block(ps)
-	_end_of_statement(ps, required = false)
-	if body == nil {
-		_error_here(ps, "function body required")
-		return nil
-	}
+	when T == ast.Func_Definition {
+		body := _block(ps)
+		_end_of_statement(ps, required = false)
+		if body == nil {
+			_error_here(ps, "function body required")
+			return nil
+		}
 
-	function := new(ast.Func_Definition)
-	function^ = {
-		span       = common.merge_spans(func_keyword[0].span, body.span),
-		name       = _name(func_name),
-		params     = params,
-		returns    = return_value,
-		error_type = error_type,
-		fallible   = fallible,
-		body       = body,
+		function := new(ast.Func_Definition)
+		function^ = {
+			span       = common.merge_spans(func_keyword[0].span, body.span),
+			name       = _name(func_name),
+			params     = params,
+			returns    = return_value,
+			error_type = error_type,
+			fallible   = fallible,
+			body       = body,
+		}
+		return function
+
+	} else {
+		function := new(ast.Func_Signature)
+		function^ = {
+			span       = common.merge_spans(
+				func_keyword[0].span,
+				ps.tokens[ps.cur_token - 1].span,
+			),
+			name       = _name(func_name) if has_name else nil,
+			params     = params,
+			returns    = return_value,
+			error_type = error_type,
+			fallible   = fallible,
+		}
+		return function
 	}
-	return function
 }
 
 
@@ -149,4 +181,39 @@ _param_list :: proc(ps: ^Parser_State) -> ([]^ast.Formal_Parameter, bool) {
 		return nil, false
 	}
 	return params[:], true
+}
+
+_foreign_block :: proc(ps: ^Parser_State) -> ^ast.Foreign_Block {
+	start, ok := _match(ps, Keyword.Foreign, M.String)
+	if !ok {
+		return nil
+	}
+
+	abi_str := start[1].what.(String)
+
+	_just_match(ps, Punctuation.LCurly)
+
+	funcs := make([dynamic]^ast.Func_Signature)
+
+	for !_would_match(ps, Punctuation.RCurly) {
+		fs := _func_signature(ps)
+		if fs != nil && _end_of_statement(ps) {
+			append(&funcs, fs)
+		} else {
+			_attempt_recovery(ps)
+		}
+	}
+
+	rb, ended := _match(ps, Punctuation.RCurly)
+	if !ended {
+		return nil
+	}
+
+	foreign_block := new(ast.Foreign_Block)
+	foreign_block^ = {
+		span      = common.merge_spans(start[0].span, rb[0].span),
+		abi_id    = strings.clone(abi_str.value),
+		functions = funcs[:],
+	}
+	return foreign_block
 }

@@ -6,6 +6,9 @@ import "../ast"
 import "../hir"
 import "../units"
 
+ast_pkg :: ast
+hir_pkg :: hir
+
 
 Symbol_ID :: common.Symbol_ID
 Identifier :: common.Identifier
@@ -24,6 +27,7 @@ _Symbol_Header :: struct {
 
 Symbol :: union {
 	^Function,
+	^Foreign_Function,
 	^Type_Alias,
 	^Distinct_Type,
 	^Struct_Type,
@@ -45,6 +49,8 @@ Symbol :: union {
 symbol_header :: proc(symbol: Symbol) -> ^_Symbol_Header {
 	switch value in symbol {
 	case ^Function:
+		return &value.header
+	case ^Foreign_Function:
 		return &value.header
 	case ^Type_Alias:
 		return &value.header
@@ -86,6 +92,14 @@ Function :: struct {
 	ast:            ^ast.Func_Definition,
 	hir:            ^hir.Func_Definition,
 	deprecated_msg: Maybe(string),
+}
+
+Foreign_Function :: struct {
+	using header:      _Symbol_Header,
+	ast:               ^ast.Func_Signature,
+	hir:               ^hir.Foreign_Function,
+	abi_id:            string,
+	block_annotations: []^ast_pkg.Annotation,
 }
 
 Type_Alias :: struct {

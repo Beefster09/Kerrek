@@ -111,7 +111,12 @@ type_and_unit :: proc "contextless" (expr: Expression) -> (Type, Realized_Unit, 
 	case ^Index_Expr:
 		return node.type, node.unit, true
 	case ^Static_Func_Expr:
-		return node.func.type, Indeterminate_Unit.No_Unit, true
+		switch func in node.func {
+		case ^Func_Definition:
+			return func.type, Indeterminate_Unit.No_Unit, true
+		case ^Foreign_Function:
+			return func.type, Indeterminate_Unit.No_Unit, true
+		}
 	case ^Static_Call_Expr:
 		return node.type, node.unit, node.type != nil && node.unit != nil
 	case ^Dynamic_Call_Expr:
@@ -294,12 +299,12 @@ Index_Expr :: struct {
 
 Static_Func_Expr :: struct {
 	span: Span,
-	func: ^Func_Definition,
+	func: Static_Func,
 }
 
 Static_Call_Expr :: struct {
 	using _: _Expr_Header,
-	func:    ^Func_Definition,
+	func:    Static_Func,
 	args:    []Expression,
 }
 

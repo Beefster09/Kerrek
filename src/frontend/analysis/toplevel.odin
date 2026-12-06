@@ -115,6 +115,9 @@ ensure_toplevel_symbol_processed :: proc(
 			ts.output.entry_point = symbol.hir
 		}
 
+	case ^resolver.Foreign_Function:
+		panic("TODO: foreign funcs")
+
 	case ^resolver.Constant:
 		#partial switch evaluated in evaluate(ts, symbol.ast.expr, symbol.defined_in) {
 		case Comptime_Value:

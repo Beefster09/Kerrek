@@ -341,6 +341,14 @@ _eval_name_expr :: proc(
 		}
 
 		return hir.Expression(func_expr)
+	case ^resolver.Foreign_Function:
+		func_expr := new(hir.Static_Func_Expr, ts.output.allocator)
+		func_expr^ = {
+			span = node.span,
+			func = resolved.hir,
+		}
+
+		return hir.Expression(func_expr)
 	case ^resolver.Type_Alias:
 		return hir.Expression(hir.Type(resolved.hir))
 	case ^resolver.Distinct_Type:

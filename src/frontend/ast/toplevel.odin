@@ -30,6 +30,7 @@ Top_Level_Declaration :: union {
 	^Enum_Def,
 	^Interface,
 	^Interface_Impl,
+	^Foreign_Block,
 }
 
 Import :: struct {
@@ -73,5 +74,12 @@ Global_Variable :: struct {
 	type:        Type_Expression,
 	unit:        Declared_Unit,
 	expr:        Expression,
+	annotations: []^Annotation,
+}
+
+Foreign_Block :: struct {
+	span:        Span,
+	abi_id:      string,
+	functions:   []^Func_Signature,
 	annotations: []^Annotation,
 }

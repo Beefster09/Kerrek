@@ -14,6 +14,24 @@ Func_Definition :: struct {
 	type:         ^Func_Type,
 }
 
+Foreign_Function :: struct {
+	using header: _Symbol_Header,
+	params:       []^Formal_Parameter,
+	ret:          ^Func_Return,
+	err:          Type,
+	requires:     Capability_Expression,
+	flags:        Func_Flags,
+	annotations:  []^Annotation,
+	type:         ^Func_Type,
+	link_name:    string,
+	abi_id:       string,
+}
+
+Static_Func :: union {
+	^Func_Definition,
+	^Foreign_Function,
+}
+
 Func_Overload_Group :: struct {
 	using _:   _Symbol_Header,
 	overloads: []^Func_Definition,
@@ -71,4 +89,18 @@ func_derive_type :: proc(func: ^Func_Definition, allocator: runtime.Allocator) {
 		requires = func.requires,
 	}
 	func.type = type
+}
+
+params :: proc {
+	static_func_params,
+}
+
+static_func_params :: proc(sf: Static_Func) -> []^Formal_Parameter {
+	switch fn in sf {
+	case ^Func_Definition:
+		return fn.params
+	case ^Foreign_Function:
+		return fn.params
+	}
+	return nil
 }

@@ -427,6 +427,15 @@ _add_global_symbol :: proc(res: ^Resolver, file: ^File, decl: ast.Top_Level_Decl
 
 	case ^ast.Annotation_Def:
 		_real_add_symbol(res, file, node, Annotation)
+
+	case ^ast.Foreign_Block:
+		for fn in node.functions {
+			symbol := _real_add_symbol(res, file, fn, Foreign_Function)
+			if symbol != nil {
+				symbol.block_annotations = node.annotations
+				symbol.abi_id = node.abi_id
+			}
+		}
 	}
 }
 
@@ -511,6 +520,8 @@ symbol_name :: proc(named: Symbol) -> Identifier {
 		return symbol.name
 	case ^Function:
 		return symbol.name
+	case ^Foreign_Function:
+		return symbol.name
 	case ^Type_Alias:
 		return symbol.name
 	case ^Constant:
@@ -556,6 +567,10 @@ symbol_span :: proc(named: Symbol) -> (common.Span, bool) {
 		return {}, false
 	case ^Function:
 		return symbol.ast.name.span, true
+	case ^Foreign_Function:
+		if name, ok := symbol.ast.name.?; ok {
+			return name.span, true
+		}
 	case ^Type_Alias:
 		return symbol.ast.name.span, true
 	case ^Constant:

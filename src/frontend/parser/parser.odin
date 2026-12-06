@@ -151,6 +151,10 @@ _parse :: proc(ps: ^Parser_State, file: ^ast.File) -> Parse_Error {
 		case ^ast.Func_Definition:
 			append(&declarations, node)
 			_attach_annotations(node, &annotations)
+
+		case ^ast.Foreign_Block:
+			append(&declarations, node)
+			_attach_annotations(node, &annotations)
 		}
 	}
 
@@ -247,6 +251,13 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 			return nil, true
 		}
 		return func_def, true
+
+	case Keyword.Foreign:
+		fblock := _foreign_block(ps)
+		if fblock == nil {
+			return nil, true
+		}
+		return fblock, true
 
 	}
 

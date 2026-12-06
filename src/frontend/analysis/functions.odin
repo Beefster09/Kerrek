@@ -347,6 +347,7 @@ _build_func_call :: proc(
 	}
 
 	static_func, is_static := callee.(^hir.Static_Func_Expr)
+	sf_params := hir.params(static_func.func)
 	next_param := 0
 	for arg, arg_idx in arg_exprs {
 		param_idx := next_param
@@ -360,7 +361,7 @@ _build_func_call :: proc(
 				return poison(ts, span)
 			}
 			param_idx = -1
-			for param, i in static_func.func.params {
+			for param, i in sf_params {
 				if param.name.id == arg.name.? {
 					param_idx = i
 					break
@@ -394,7 +395,7 @@ _build_func_call :: proc(
 				.Duplicate_Argument,
 				arg.span,
 				"parameter '%s' is passed more than once",
-				static_func.func.params[param_idx].name.id,
+				sf_params[param_idx].name.id,
 			)
 			return poison(ts, span)
 		}
@@ -402,7 +403,7 @@ _build_func_call :: proc(
 	}
 
 	for arg_idx, param_idx in param_arg_idxs {
-		if arg_idx < 0 && (!is_static || static_func.func.params[param_idx].default == nil) {
+		if arg_idx < 0 && (!is_static || sf_params[param_idx].default == nil) {
 			diagnostics.emit(
 				.Call_Arity_Mismatch,
 				span,
@@ -499,7 +500,7 @@ _build_func_call :: proc(
 	appended := make([]bool, len(arg_exprs), context.temp_allocator)
 	for arg_idx, param_idx in param_arg_idxs {
 		if arg_idx < 0 {
-			append(&args, static_func.func.params[param_idx].default)
+			append(&args, sf_params[param_idx].default)
 			continue
 		}
 		if !appended[arg_idx] {
