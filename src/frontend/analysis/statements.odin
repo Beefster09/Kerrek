@@ -83,18 +83,20 @@ build_block :: proc(
 					&locals,
 					type_hint = lhs_type if lhs_type_ok else nil,
 				)
+
+				if !value_ok {
+					rhs_ok = false
+					continue process_rhs
+				}
+
 				rhs_type, rhs_unit, rhs_type_ok := hir.type_and_unit(value)
 
-				if !value_ok || !rhs_type_ok {
+				if !rhs_type_ok {
 					rhs_ok = false
 					diagnostics.emit(
-						.TBD,
-						diagnostics.Level.Error,
+						.Assignment_Arity_Mismatch,
 						ast.span(expr),
-						"unable to process this (value_ok = %t, rhs_type_ok = %t) %v",
-						value_ok,
-						rhs_type_ok,
-						rhs_type,
+						"this expression does not return a value",
 					)
 					continue process_rhs
 				}
@@ -327,7 +329,7 @@ _build_var :: proc(
 				.Assignment_Arity_Mismatch,
 				ast.span(expr),
 				"this expression does not return a value and therefore cannot be assigned to '%s'",
-				src.name,
+				src.name.id,
 			)
 			return nil
 		}
