@@ -120,7 +120,10 @@ Truncate :: struct {
 
 Call :: struct {
 	dest: Writable,
-	func: common.Symbol_ID,
+	func: union {
+		common.Symbol_ID, // normal funcs
+		common.Identifier, // foreign funcs
+	},
 	args: []Operand,
 }
 

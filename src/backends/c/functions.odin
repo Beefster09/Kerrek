@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:io"
 import "core:strings"
 
+import "../../common"
 import "../../frontend/mir"
 
 _write_functions :: proc(b: ^Backend, module: ^mir.Module) {
@@ -78,8 +79,11 @@ _translate_instruction :: proc(b: ^Backend, instruction: mir.Instruction) {
 		_write_operand(b.w, op.value)
 	case mir.Clear:
 		assert(op.dest != nil)
+		io.write_string(b.w, "memset(&")
 		_write_writable(b.w, op.dest)
-		io.write_string(b.w, " = {}")
+		io.write_string(b.w, ", 0, sizeof(")
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, "))")
 	case mir.Convert:
 		assert(op.dest != nil)
 		_write_writable(b.w, op.dest)
@@ -152,7 +156,12 @@ _translate_instruction :: proc(b: ^Backend, instruction: mir.Instruction) {
 			_write_writable(b.w, op.dest)
 			io.write_string(b.w, " = ")
 		}
-		fmt.wprintf(b.w, "kfn%d(", op.func)
+		switch fn in op.func {
+		case common.Symbol_ID:
+			fmt.wprintf(b.w, "kfn%d(", fn)
+		case common.Identifier:
+			fmt.wprintf(b.w, "%s(", fn)
+		}
 		for arg, i in op.args {
 			if i > 0 {
 				io.write_string(b.w, ", ")

@@ -83,10 +83,19 @@ build_block :: proc(
 					&locals,
 					type_hint = lhs_type if lhs_type_ok else nil,
 				)
-				rhs_type, _, rhs_type_ok := hir.type_and_unit(value)
+				rhs_type, rhs_unit, rhs_type_ok := hir.type_and_unit(value)
 
 				if !value_ok || !rhs_type_ok {
 					rhs_ok = false
+					diagnostics.emit(
+						.TBD,
+						diagnostics.Level.Error,
+						ast.span(expr),
+						"unable to process this (value_ok = %t, rhs_type_ok = %t) %v",
+						value_ok,
+						rhs_type_ok,
+						rhs_type,
+					)
 					continue process_rhs
 				}
 
@@ -108,6 +117,8 @@ build_block :: proc(
 					rhs_ok = false
 					continue process_rhs
 				}
+
+				// TODO: implicit unit scaling
 
 				if !types_equal(lhs_type, rhs_type) {
 					cast_expr := new(hir.Cast_Expr, ts.output.allocator)

@@ -105,14 +105,17 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			args[i] = _lower_expression(fb, src_arg)
 		}
 		dest: mir.Writable = _new_tmp(fb, node.type) if node.type != nil else nil
-		func_id: common.Symbol_ID
+		call_op := mir.Call {
+			dest = dest,
+			args = args,
+		}
 		switch fn in node.func {
 		case ^hir.Func_Definition:
-			func_id = fn.id
+			call_op.func = fn.id
 		case ^hir.Foreign_Function:
-			func_id = fn.id
+			call_op.func = fn.link_name
 		}
-		_append_ops(fb, mir.Call{dest, func_id, args})
+		_append_ops(fb, call_op)
 		if tmp, ok := dest.(mir.New_Temp); ok {
 			return mir.Temp{id = tmp.id}
 		} else {

@@ -194,8 +194,14 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 	case Call:
 		io.write_string(w, "call ")
 		dump_writable(w, instruction.dest)
-		io.write_string(w, ", fn")
-		io.write_uint(w, uint(instruction.func))
+		io.write_string(w, ", ")
+		switch fn in instruction.func {
+		case common.Symbol_ID:
+			io.write_string(w, "fn")
+			io.write_uint(w, uint(fn))
+		case common.Identifier:
+			fmt.wprintf(w, "`%s`", fn)
+		}
 		for arg in instruction.args {
 			io.write_string(w, ", ")
 			dump_operand(w, arg)

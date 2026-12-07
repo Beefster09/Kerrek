@@ -25,9 +25,9 @@ _declare_base :: proc(w: io.Writer, type: mir.Type) {
 		io.write_string(w, C_PRIMITIVES[t])
 
 	case ^mir.Struct_Type:
-		fmt.wprintf(w, "struct %s", t.name)
+		fmt.wprintf(w, "krk_s%d", t.id)
 	case ^mir.Union_Type:
-		fmt.wprintf(w, "union %s", t.name)
+		fmt.wprintf(w, "krk_u%d", t.id)
 	case ^mir.Array_Type:
 		_declare_base(w, t.elem)
 	case ^mir.View_Type:

@@ -183,6 +183,7 @@ translate_function_signature :: proc(
 			flags       = flags,
 			requires    = requires,
 			annotations = annotations[:],
+			link_name   = fn_name.id, // TODO: thread this from annotations
 		}
 	}
 

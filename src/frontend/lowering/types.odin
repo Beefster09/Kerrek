@@ -35,9 +35,7 @@ lower_type_def :: proc(ctx: ^Translation_Context, type: hir.Type_Definition) -> 
 		}
 
 		out := ctx.types_by_id[type.id].(^mir.Struct_Type)
-		out^ = {
-			fields = fields,
-		}
+		out.fields = fields
 		return out
 	case ^hir.Enum_Type:
 	case ^hir.Interface:
