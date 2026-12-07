@@ -284,17 +284,26 @@ _eval_name_expr :: proc(
 	node: ^ast.Name_Expr,
 	scope: resolver.Scope,
 ) -> Eval_Result {
+	return _eval_symbol(ts, resolve(ts, scope, node.name), node.span, node.name)
+}
+
+_eval_symbol :: proc(
+	ts: ^Translation_State,
+	symbol: resolver.Symbol,
+	span: common.Span,
+	name: common.Name,
+) -> Eval_Result {
 	var_expr :: #force_inline proc(
 		ts: ^Translation_State,
-		node: ^ast.Name_Expr,
 		symbol: $S,
+		span: common.Span,
 	) -> hir.Expression {
 		if symbol.hir == nil {
-			return poison(ts, node.span)
+			return poison(ts, span)
 		}
 		expr := new(hir.Var_Expr, ts.output.allocator)
 		expr^ = {
-			span       = node.span,
+			span       = span,
 			references = symbol.hir,
 			type       = symbol.hir.type,
 			unit       = symbol.hir.unit,
@@ -302,20 +311,20 @@ _eval_name_expr :: proc(
 		return expr
 	}
 
-	switch resolved in resolve(ts, scope, node.name) {
+	switch resolved in symbol {
 	case ^resolver.Constant:
 		if resolved.state == .Done {
 			return resolved.value
 		} else {
-			return hir.Expression(poison(ts, node.span))
+			return hir.Expression(poison(ts, span))
 		}
 
 	case ^resolver.Local_Variable:
-		return var_expr(ts, node, resolved)
+		return var_expr(ts, resolved, span)
 	case ^resolver.Global_Variable:
-		return var_expr(ts, node, resolved)
+		return var_expr(ts, resolved, span)
 	case ^resolver.Formal_Parameter:
-		return var_expr(ts, node, resolved)
+		return var_expr(ts, resolved, span)
 	case ^resolver.Base_Unit:
 		return Comptime_Value {
 			value = exact.RAT_ONE,
@@ -331,13 +340,13 @@ _eval_name_expr :: proc(
 				unit = resolved.canonical,
 			}
 		} else {
-			return hir.Expression(poison(ts, node.span))
+			return hir.Expression(poison(ts, span))
 		}
 
 	case ^resolver.Function:
 		func_expr := new(hir.Static_Func_Expr, ts.output.allocator)
 		func_expr^ = {
-			span = node.span,
+			span = span,
 			func = resolved.hir,
 		}
 
@@ -345,7 +354,7 @@ _eval_name_expr :: proc(
 	case ^resolver.Foreign_Function:
 		func_expr := new(hir.Static_Func_Expr, ts.output.allocator)
 		func_expr^ = {
-			span = node.span,
+			span = span,
 			func = resolved.hir,
 		}
 
@@ -377,18 +386,18 @@ _eval_name_expr :: proc(
 		case .Annotation:
 			diag := diagnostics.emit(
 				.Symbol_Not_Value,
-				node.name.span,
+				name.span,
 				"'%s' references a builtin annotation, which is not valid anywhere in an expression context",
-				node.name.id,
+				name.id,
 			)
 		}
 
 	case ^resolver.Annotation, ^resolver.Capability:
 		diag := diagnostics.emit(
 			.Symbol_Not_Value,
-			node.name.span,
+			name.span,
 			"'%s' references a %T, which is not valid anywhere in an expression context",
-			node.name.id,
+			name.id,
 			reflect.get_union_variant(resolved),
 		)
 		if name_span, ok := resolver.span_of_name(resolved); ok {
@@ -398,7 +407,7 @@ _eval_name_expr :: proc(
 
 	// no diagnostic message required for nil; was already emitted by resolve proc
 
-	return hir.Expression(poison(ts, node.span))
+	return hir.Expression(poison(ts, span))
 }
 
 _eval_field_access :: proc(
@@ -515,7 +524,18 @@ _eval_field_access :: proc(
 	case ^resolver.Import:
 		if symbol, ok := base.pkg.defined_symbols[node.field.id]; ok {
 			if symbol != nil {
-				ensure_toplevel_symbol_processed(ts, symbol)
+				err := ensure_toplevel_symbol_processed(ts, symbol)
+				if err == nil {
+					return _eval_symbol(ts, symbol, node.span, node.field)
+				} else {
+					diagnostics.emit(
+						.Incomplete_Resolution,
+						node.field.span,
+						"'%s', as defined by imported package '%s', could not be fully processed",
+						node.field.id,
+						base.namespace,
+					)
+				}
 			} else {
 				diagnostics.emit(
 					.Unresolved_Name,
