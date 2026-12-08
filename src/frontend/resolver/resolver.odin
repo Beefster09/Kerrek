@@ -393,7 +393,11 @@ _add_global_symbol :: proc(res: ^Resolver, file: ^File, decl: ast.Top_Level_Decl
 		_real_add_symbol(res, file, node, Function)
 
 	case ^ast.Type_Alias:
-		_real_add_symbol(res, file, node, Type_Alias)
+		if node.is_distinct {
+			_real_add_symbol(res, file, node, Distinct_Type)
+		} else {
+			_real_add_symbol(res, file, node, Type_Alias)
+		}
 
 	case ^ast.Struct_Def:
 		_real_add_symbol(res, file, node, Struct_Type)

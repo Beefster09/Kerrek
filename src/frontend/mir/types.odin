@@ -7,8 +7,6 @@ Type :: union {
 	^Struct_Type,
 	^Union_Type, // as in raw union i.e. all fields have the same address
 	^Array_Type, // as in fixed array
-	^View_Type,
-	^Map_Type,
 	^Pointer_Type,
 }
 
@@ -56,16 +54,6 @@ Field :: struct {
 Array_Type :: struct {
 	elem: Type,
 	size: int,
-}
-
-View_Type :: struct {
-	elem:       Type,
-	dimensions: int,
-}
-
-Map_Type :: struct {
-	key:   Type,
-	value: Type,
 }
 
 Pointer_Type :: struct {

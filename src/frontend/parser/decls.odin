@@ -408,6 +408,25 @@ _unit_conversion :: proc(ps: ^Parser_State) -> ^ast.Unit_Conversion_Def {
 	return conversion
 }
 
+_type_alias :: proc(ps: ^Parser_State) -> ^ast.Type_Alias {
+	initial, ok := _match(ps, Keyword.Type, M.Identifier, Punctuation.Assign)
+	if !ok {
+		return nil
+	}
+
+	is_distinct := _just_match(ps, Keyword.Distinct)
+	underlying := _type_expr(ps)
+
+	alias := new(ast.Type_Alias)
+	alias^ = {
+		span        = common.merge_spans(initial[0].span, ast.span(underlying)),
+		name        = _name(initial[1]),
+		type        = underlying,
+		is_distinct = is_distinct,
+	}
+	return alias
+}
+
 _struct_def :: proc(ps: ^Parser_State, anonymous_ok := false) -> ^ast.Struct_Def {
 	struct_kw, is_struct := _match(ps, Keyword.Struct)
 	assert(is_struct)

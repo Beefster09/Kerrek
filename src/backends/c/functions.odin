@@ -33,7 +33,7 @@ _define_func :: proc(b: ^Backend, func: ^mir.Function) {
 		fmt.wprintf(b.w, "b%d:\n", block.id)
 
 		for op in block.ops {
-			_translate_instruction(b, op)
+			_translate_instruction(b, func, op)
 		}
 
 		_translate_terminator(b, block.end)
@@ -69,14 +69,24 @@ _write_func_signature :: proc(b: ^Backend, func: ^mir.Function) {
 	_declare(b.w, func.ret, strings.to_string(sb))
 }
 
-_translate_instruction :: proc(b: ^Backend, instruction: mir.Instruction) {
+_translate_instruction :: proc(b: ^Backend, func: ^mir.Function, instruction: mir.Instruction) {
 	io.write_string(b.w, "\t")
 	switch op in instruction {
 	case mir.Set:
 		assert(op.dest != nil)
-		_write_writable(b.w, op.dest)
-		io.write_string(b.w, " = ")
-		_write_operand(b.w, op.value)
+		if _is_trivially_assignable(func, op.dest) {
+			_write_writable(b.w, op.dest)
+			io.write_string(b.w, " = ")
+			_write_operand(b.w, op.value)
+		} else {
+			io.write_string(b.w, "memcpy(&")
+			_write_writable(b.w, op.dest)
+			io.write_string(b.w, ", &")
+			_write_operand(b.w, op.value)
+			io.write_string(b.w, ", sizeof(")
+			_write_writable(b.w, op.dest)
+			io.write_string(b.w, "))")
+		}
 	case mir.Clear:
 		assert(op.dest != nil)
 		io.write_string(b.w, "memset(&")
@@ -225,6 +235,42 @@ _translate_terminator :: proc(b: ^Backend, end: mir.Terminator) {
 	io.write_string(b.w, ";\n")
 }
 
+_is_trivially_assignable :: proc(func: ^mir.Function, writable: mir.Writable) -> bool {
+	type_is_assignable :: proc(type: mir.Type) -> bool {
+		switch t in type {
+		case mir.Primitive_Type:
+			return true
+		case ^mir.Struct_Type:
+			return true
+		case ^mir.Union_Type:
+			return true
+		case ^mir.Array_Type:
+			return false
+		case ^mir.Pointer_Type:
+			return true
+		}
+		return false
+	}
+	switch d in writable {
+	case nil:
+		panic("you need to check for nil destinations before calling _is_trivially_assignable")
+	case mir.New_Temp:
+		return type_is_assignable(d.type)
+	case mir.Local_Var:
+		return type_is_assignable(func.locals[d.id].type)
+	case mir.Global_Var:
+		panic("TODO: globals")
+	case mir.Field_Of:
+		return true // TEMP: probably wrong
+	case mir.Index_Of:
+		return true // TEMP: probably wrong
+	case mir.Dereferenced:
+		return true // TEMP: probably wrong
+	}
+
+	return false
+}
+
 _write_operand :: proc(w: io.Writer, value: mir.Operand) {
 	switch v in value {
 	case mir.Constant:
@@ -322,6 +368,8 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			io.write_string(w, "true" if x else "false")
 		case string:
 			panic("TODO: strings")
+		case nil:
+			io.write_string(w, "NULL")
 		}
 	case mir.Temp:
 		fmt.wprintf(w, "t%d", v.id)

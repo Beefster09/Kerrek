@@ -1,5 +1,14 @@
 import core::unsafe;
 
+type FileHandle = distinct unsafe.RawPtr;
+
 foreign "C" {
 	func calloc(num: UInt64, size: UInt64) -> unsafe.RawPtr;
+	func realloc(ptr: unsafe.RawPtr, size: UInt64) -> unsafe.RawPtr;
+	func free(ptr: unsafe.RawPtr);
+
+	func exit(code: Int32);
+
+	func fwrite(buffer: unsafe.RawPtr, size: UInt64, count: UInt64, file: FileHandle) -> UInt64;
+	func fread(buffer: unsafe.RawPtr, size: UInt64, count: UInt64, file: FileHandle) -> UInt64;
 }

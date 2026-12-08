@@ -192,7 +192,11 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 		}
 
 	case Keyword.Type:
-		panic("not implemented")
+		alias := _type_alias(ps)
+		_end_of_statement(ps)
+		if alias != nil {
+			return alias, true
+		}
 
 	case Keyword.Struct:
 		struct_def := _struct_def(ps)

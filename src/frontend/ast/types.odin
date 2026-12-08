@@ -6,6 +6,7 @@ Type_Alias :: struct {
 	span:        Span,
 	name:        Name,
 	type:        Type_Expression,
+	is_distinct: bool,
 	annotations: []^Annotation,
 }
 

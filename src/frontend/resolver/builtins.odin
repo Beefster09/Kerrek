@@ -87,11 +87,9 @@ BUILTINS := [?]Builtin {
 	{name = "shared_deep_clone", kind = .Function},
 
 	// CLib
-	{namespace = .CLib, name = "FILE", kind = .Primitive_Type},
 	{namespace = .CLib, name = "stdout", kind = .Variable},
 	{namespace = .CLib, name = "stderr", kind = .Variable},
 	{namespace = .CLib, name = "stdin", kind = .Variable},
-	{namespace = .CLib, name = "fwrite", kind = .Function},
 }
 
 _builtins: [Builtin_Namespace]map[Identifier]^Builtin

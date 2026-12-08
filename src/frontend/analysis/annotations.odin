@@ -14,8 +14,8 @@ process_annotations :: proc(
 	ts: ^Translation_State,
 	src: []^ast.Annotation,
 	scope: resolver.Scope,
-	handle_builtin: Builtin_Annotation_Handler,
-	caller_data: rawptr,
+	handle_builtin: Builtin_Annotation_Handler = nil,
+	caller_data: rawptr = nil,
 ) -> (
 	[]^hir.Annotation,
 	bool,

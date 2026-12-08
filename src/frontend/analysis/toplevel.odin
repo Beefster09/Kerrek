@@ -227,9 +227,38 @@ ensure_toplevel_symbol_processed :: proc(
 	case ^resolver.Interface_Impl:
 		return .Not_Implemented
 	case ^resolver.Type_Alias:
-		return .Not_Implemented
+		for annotation in symbol.ast.annotations {
+			diagnostics.emit(
+				.Invalid_Annotation_Target,
+				annotation.span,
+				"annotations are not allowed on type aliases",
+			)
+		}
+		if type, ok := build_type(ts, symbol.ast.type, symbol.defined_in); ok {
+			symbol.hir = type
+		} else {
+			return .Malformed
+		}
 	case ^resolver.Distinct_Type:
-		return .Not_Implemented
+		if underlying, ok := build_type(ts, symbol.ast.type, symbol.defined_in); ok {
+			type := new(hir.Distinct_Type, ts.output.allocator)
+			// TODO: annotations
+			type^ = {
+				span        = symbol.ast.span,
+				id          = symbol.id,
+				name        = symbol.ast.name,
+				underlying  = underlying,
+				annotations = process_annotations(
+					ts,
+					symbol.ast.annotations,
+					symbol.defined_in,
+				) or_else nil,
+			}
+			symbol.hir = type
+			append(&ts.hir_items.types, type)
+		} else {
+			return .Malformed
+		}
 	case ^resolver.Annotation:
 		return .Not_Implemented
 	case ^resolver.Capability:

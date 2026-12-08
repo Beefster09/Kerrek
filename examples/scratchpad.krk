@@ -134,7 +134,7 @@ func fhqwhgads() {
 	\\ let voxels: [#3][3]UInt8;
 	\\ let crazy: [#16; owned]String;
 	let matrix: [4,4]Real32;
-	let crap: [dynamic]Rune;
+	\\ let crap: [dynamic]Rune; \\ this doesn't initialize properly... yet
 }
 
 func burninate_peasants() {

@@ -110,7 +110,7 @@ Type_Alias :: struct {
 
 Distinct_Type :: struct {
 	using header: _Symbol_Header,
-	ast:          rawptr,
+	ast:          ^ast.Type_Alias,
 	hir:          ^hir.Distinct_Type,
 }
 
