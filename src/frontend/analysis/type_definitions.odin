@@ -42,10 +42,17 @@ _build_struct :: proc(
 			continue
 		}
 
+		unit: hir.Realized_Unit
+		if f.unit != nil {
+			unit_ok: bool
+			unit, unit_ok = build_unit(ts, f.unit, scope, hir.Indeterminate_Unit.No_Unit)
+		}
+
 		fields[i] = {
 			span = f.span,
 			name = f.name,
 			type = type,
+			unit = unit,
 		}
 	}
 

@@ -240,7 +240,7 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 		}
 
 	case Keyword.Unit:
-		#partial switch decl in _unit_decl(ps) {
+		#partial switch decl in _unit_definition(ps) {
 		case ^ast.Unit_Decl:
 			return decl, true
 		case ^ast.Unit_Alias_Decl:

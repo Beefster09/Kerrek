@@ -1,5 +1,6 @@
 package parser
 
+import "base:intrinsics"
 
 import "../../common"
 import "../../common/exact"
@@ -88,7 +89,7 @@ _const_or_var :: proc(
 		end_span = v.span
 	case nil:
 		if type_expr != nil {
-			end_span = _type_span(type_expr)
+			end_span = ast.span(type_expr)
 		}
 	}
 	span := common.merge_spans(keyword[0].span, end_span)
@@ -256,7 +257,7 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 	return imp
 }
 
-_unit_decl :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
+_unit_definition :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
 	if m, matched := _match(ps, Keyword.Unit, M.Identifier, Punctuation.Assign); matched {
 		// unit alias
 		base := _compound_unit(ps, required = true)
@@ -408,6 +409,25 @@ _unit_conversion :: proc(ps: ^Parser_State) -> ^ast.Unit_Conversion_Def {
 	return conversion
 }
 
+// parse a '| unit' piece of a declaration, including the bar.
+// this form does not allow flexible units or inference,
+// as it's used in function signatures and structs
+_unit_decl :: proc(ps: ^Parser_State) -> ast.Declared_Unit {
+	if _just_match(ps, Punctuation.Bar) {
+		parsed_unit := _compound_unit(ps)
+		if parsed_unit == nil {
+			_error_here(ps, "expected a unit here")
+			_attempt_recovery(ps)
+			return nil
+		}
+		return parsed_unit
+	} else {
+		default_unit := new(ast.No_Unit)
+		default_unit.span = _span_between(ps)
+		return default_unit
+	}
+}
+
 _type_alias :: proc(ps: ^Parser_State) -> ^ast.Type_Alias {
 	initial, ok := _match(ps, Keyword.Type, M.Identifier, Punctuation.Assign)
 	if !ok {
@@ -482,6 +502,8 @@ _struct_def :: proc(ps: ^Parser_State, anonymous_ok := false) -> ^ast.Struct_Def
 				}
 				end_span := ast.span(field_type)
 
+				unit := _unit_decl(ps)
+
 				if _would_match(ps, Keyword.Requires) {
 					panic("TODO: struct field 'requires' expressions")
 				}
@@ -493,6 +515,7 @@ _struct_def :: proc(ps: ^Parser_State, anonymous_ok := false) -> ^ast.Struct_Def
 					span = common.merge_spans(field_name.span, end_span),
 					name = field_name,
 					type = field_type,
+					unit = unit,
 				}
 				append(&fields, field)
 			} else {

@@ -43,7 +43,7 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 		if inner != nil {
 			optional := new(ast.Optional_Type)
 			optional^ = {
-				span = common.merge_spans(question.span, _type_span(inner)),
+				span = common.merge_spans(question.span, ast.span(inner)),
 				base = inner,
 			}
 			typ = optional
@@ -86,7 +86,7 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 	if len(tags) > 0 {
 		tagged := new(ast.Type_With_Tags)
 		tagged^ = {
-			span = common.merge_spans(_type_span(typ), tags[len(tags) - 1].span),
+			span = common.merge_spans(ast.span(typ), tags[len(tags) - 1].span),
 			base = typ,
 			tags = tags[:],
 		}
@@ -295,7 +295,7 @@ _pointer_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 
 	pointer := new(ast.Pointer_Type)
 	pointer^ = {
-		span      = common.merge_spans(prefix.span, _type_span(to)),
+		span      = common.merge_spans(prefix.span, ast.span(to)),
 		to        = to,
 		ownership = ownership,
 	}

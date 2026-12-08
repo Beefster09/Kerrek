@@ -43,7 +43,7 @@ _expr :: proc(ps: ^Parser_State) -> ast.Expression {
 		}
 		cast_expr := new(ast.Cast_Expr)
 		cast_expr^ = {
-			span = common.merge_spans(ast.expression_span(expr), _type_span(to_type)),
+			span = common.merge_spans(ast.expression_span(expr), ast.span(to_type)),
 			expr = expr,
 			to   = to_type,
 		}

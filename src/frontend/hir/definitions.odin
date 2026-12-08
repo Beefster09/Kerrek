@@ -14,6 +14,7 @@ Struct_Field :: struct {
 	span:        Span,
 	name:        Name,
 	type:        Type,
+	unit:        Realized_Unit,
 	requires:    ^Capability_Expression,
 	annotations: []^Annotation,
 }

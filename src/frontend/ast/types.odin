@@ -23,6 +23,7 @@ Struct_Field :: struct {
 	span:        Span,
 	name:        Name,
 	type:        Type_Expression,
+	unit:        Declared_Unit,
 	requires:    Capability_Expression,
 	annotations: []^Annotation,
 }

@@ -145,5 +145,5 @@ struct Trogdor {
 	beefy_arm: Real32;
 	legs: Real32;
 	wingalings: [2]Real32;
-	consummate_vs: Int;
+	consummate_vs: Int | count;
 }

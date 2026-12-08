@@ -54,26 +54,11 @@ _func_def_or_sig :: proc(
 			return nil
 		}
 
-		unit: ast.Declared_Unit
-		end_span := _type_span(return_type)
-		if _just_match(ps, Punctuation.Bar) {
-			parsed_unit := _compound_unit(ps)
-			if parsed_unit == nil {
-				_error_here(ps, "expected a unit here")
-				return nil
-			}
-			unit = parsed_unit
-			end_span = parsed_unit.span
-		} else {
-			no_unit := new(ast.No_Unit)
-			no_unit.span = _span_between(ps)
-			unit = no_unit
-		}
-		assert(unit != nil)
+		unit := _unit_decl(ps)
 
 		return_value = new(ast.Func_Return)
 		return_value^ = {
-			span = common.merge_spans(start_span, end_span),
+			span = common.merge_spans(start_span, ast.span(unit)),
 			type = return_type,
 			unit = unit,
 		}
@@ -141,20 +126,7 @@ _param_list :: proc(ps: ^Parser_State) -> ([]^ast.Formal_Parameter, bool) {
 			return nil, false
 		}
 
-		unit: ast.Declared_Unit
-		if _just_match(ps, Punctuation.Bar) {
-			parsed_unit := _compound_unit(ps)
-			if parsed_unit == nil {
-				_error_here(ps, "expected a unit here")
-				return nil, false
-			}
-			unit = parsed_unit
-		} else {
-			inferred_unit := new(ast.Inferred_Unit)
-			inferred_unit.span = _span_between(ps)
-			unit = inferred_unit
-		}
-		assert(unit != nil)
+		unit := _unit_decl(ps)
 
 		default: ast.Expression
 		if _just_match(ps, Punctuation.Assign) {
@@ -163,7 +135,7 @@ _param_list :: proc(ps: ^Parser_State) -> ([]^ast.Formal_Parameter, bool) {
 
 		param := new(ast.Formal_Parameter)
 		param^ = {
-			span    = common.merge_spans(match[0].span, _type_span(param_type)),
+			span    = common.merge_spans(match[0].span, ast.span(param_type)),
 			name    = _name(match[0]),
 			type    = param_type,
 			unit    = unit,

@@ -445,8 +445,7 @@ _eval_field_access :: proc(
 						fa^ = {
 							span  = node.span,
 							type  = sfield.type,
-							// unit = sfield.unit, // TODO
-							unit  = nil, // TEMP
+							unit  = sfield.unit,
 							base  = base,
 							field = node.field,
 						}
