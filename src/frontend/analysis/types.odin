@@ -661,6 +661,8 @@ is_pointer :: proc(t: Comptime_Type) -> bool {
 		return false
 	case hir.Type:
 		#partial switch concrete in comptime_type {
+		case hir.Primitive_Type:
+			return concrete == .RawPtr
 		case ^hir.Distinct_Type:
 			return is_pointer(concrete.underlying)
 		case ^hir.Tagged_Type:
@@ -739,7 +741,7 @@ is_nilable :: proc(typ: Comptime_Type) -> bool {
 		case ^hir.Tagged_Type:
 			return is_nilable(concrete.base)
 		case hir.Primitive_Type:
-			return concrete == .Any
+			return concrete == .Any || concrete == .RawPtr
 		case ^hir.Generic_Type:
 		case ^hir.Dynamic_Array_Type:
 			return true

@@ -21,8 +21,8 @@ test_translation_state_allocator_ownership :: proc(t: ^testing.T) {
 	hir.init(&tu)
 	defer hir.destroy(&tu)
 	ts: Translation_State
-	init_state(&ts, &res, &pkg, &tu)
-	defer destroy_state(&ts)
+	_init_state(&ts, &res, &pkg, &tu)
+	defer _destroy_state(&ts)
 
 	scope := resolver.new_scope(nil, ts.allocator)
 	cases := []struct {

@@ -1,5 +1,8 @@
 package analysis
 
+import "core:fmt"
+import "core:reflect"
+
 import "../../common"
 import "../../util"
 import "../ast"
@@ -50,7 +53,7 @@ build_block :: proc(
 		case ^ast.Assign_Statement:
 			dests := make([]hir.Expression, len(stmt.dests), ts.output.allocator)
 			lhs_ok := true
-			process_lhs: for dest, i in stmt.dests {
+			for dest, i in stmt.dests {
 				switch d in evaluate(ts, dest, &locals) {
 				case Comptime_Value:
 					diagnostics.emit(
@@ -59,11 +62,11 @@ build_block :: proc(
 						"constants are not assignable",
 					)
 				case hir.Expression:
-					if !_is_writable_here(ts, d, func, outer_scope) {
+					if _is_writable_here(ts, d, func, outer_scope) {
+						dests[i] = d
+					} else {
 						lhs_ok = false
-						continue process_lhs
 					}
-					dests[i] = d
 				case ^resolver.Import:
 					diagnostics.emit(
 						.Invalid_Assign_Destination,
@@ -406,21 +409,47 @@ _is_writable_here :: proc(
 	func: ^resolver.Function,
 	scope: resolver.Scope,
 ) -> bool {
+	scope_has_capabilities :: proc(scope: resolver.Scope) -> bool {
+		return true // TODO
+	}
+
 	switch node in expr {
 	case ^hir.Var_Expr:
-		if _, ok := node.references.(^hir.Local_Variable); ok {
+		#partial switch var in node.references {
+		case ^hir.Local_Variable:
 			return true
+		case ^hir.Global_Variable:
+			if scope_has_capabilities(scope) {
+				return true
+			}
+			diagnostics.emit(
+				.Invalid_Assign_Destination,
+				node.span,
+				"assigning to %s is not allowed here",
+				var.id,
+			)
+			return false
+		case:
+			fmt.panicf(
+				"variable expression references something other than a variable: %T %s",
+				reflect.get_union_variant(node.references),
+				hir.span(node.references),
+			)
 		}
-		diagnostics.emit(
-			.Invalid_Assign_Destination,
-			node.span,
-			"only local variables are assignable here",
-		)
-		return false
+
 	case ^hir.Dereference_Expr:
 		return true
 	case ^hir.Field_Access_Expr:
-		return _is_writable_here(ts, node.base, func, scope)
+		if scope_has_capabilities(scope) {
+			return _is_writable_here(ts, node.base, func, scope)
+		} else {
+			diagnostics.emit(
+				.Invalid_Assign_Destination,
+				node.span,
+				"assigning to the field %s is not allowed here",
+				node.field.id,
+			)
+		}
 	case ^hir.Index_Expr:
 		return _is_writable_here(ts, node.collection, func, scope)
 	case ^hir.Const_Expr:
@@ -505,15 +534,16 @@ _is_writable_here :: proc(
 	case ^hir.Dynamic_Call_Expr:
 		diagnostics.emit(.Invalid_Assign_Destination, node.span, "call results are not assignable")
 		return false
-	case hir.Type, nil:
-		diagnostics.emit(.Invalid_Assign_Destination, {}, "types are not assignable")
+	case hir.Type:
+		diag := diagnostics.emit(.Invalid_Assign_Destination, {}, "types are not assignable")
+		if is_pointer(node) {
+			diagnostics.suggest(
+				diag,
+				"put the ^ on the right side of the expression if dereference-assignment is desired.",
+			)
+		}
 		return false
 	case ^hir.Poison:
-		diagnostics.emit(
-			.Invalid_Assign_Destination,
-			node.span,
-			"invalid expressions are not assignable",
-		)
 		return false
 	}
 
@@ -631,7 +661,7 @@ _build_return :: proc(
 		diagnostics.emit(
 			.Return_Type_Mismatch,
 			ast.span(stmt.value),
-			"the func signature requires this value to be a %s, but it was a %s",
+			"this function should return a %s, this expression is a %s",
 			expected.type,
 			type,
 		)

@@ -312,10 +312,12 @@ test_numeric_literals :: proc(t: ^testing.T) {
 		{"000_001 ", "000_001", .Decimal_Integer, 1, 1, 1, 0},
 		{"1_000_000\t", "1_000_000", .Decimal_Integer, 1000000, 1, 7, 0},
 		{"123456789\n", "123456789", .Decimal_Integer, 123456789, 1, 9, 0},
+		{"6..", "6", .Decimal_Integer, 6, 1, 1, 0},
 
 		// Non-decimal integers exercise mixed case and every supported radix.
 		{"0xdead_BEEF;", "0xdead_BEEF", .Hex_Integer, 3735928559, 1, 8, 0},
 		{"0x0_0_1)", "0x0_0_1", .Hex_Integer, 1, 1, 1, 0},
+		{"0x1.;", "0x1", .Hex_Integer, 1, 1, 1, 0},
 		{"0o7_5_5,", "0o7_5_5", .Octal_Integer, 493, 1, 3, 0},
 		{"0b101_101🙂", "0b101_101", .Binary_Integer, 45, 1, 6, 0},
 
@@ -335,7 +337,6 @@ test_numeric_literals :: proc(t: ^testing.T) {
 		{"0x1P10", "0x1P10", .Hex_Float, 1024, 1, 1, 0},
 		// The binary exponent is optional when the literal contains a point.
 		{"0x1.8", "0x1.8", .Hex_Float, 3, 2, 2, 1},
-		{"0x1.;", "0x1.", .Hex_Float, 1, 1, 1, 0},
 		{"0x0.08 ", "0x0.08", .Hex_Float, 1, 32, 1, 2},
 		{"0xa.b_c)", "0xa.b_c", .Hex_Float, 687, 64, 3, 2},
 	}
@@ -416,9 +417,9 @@ test_numeric_literals :: proc(t: ^testing.T) {
 	// delimiters, so keep their expected maximal matches explicit.
 	contextual_suffix_cases := [?]Numeric_Case {
 		{"1e", "1", .Decimal_Integer, 1, 1, 1, 0},
-		{"1.", "1.", .Decimal, 1, 1, 1, 0},
-		{"1..", "1.", .Decimal, 1, 1, 1, 0},
-		{"1...tail", "1.", .Decimal, 1, 1, 1, 0},
+		{"1.", "1", .Decimal_Integer, 1, 1, 1, 0},
+		{"1..", "1", .Decimal_Integer, 1, 1, 1, 0},
+		{"1...tail", "1", .Decimal_Integer, 1, 1, 1, 0},
 		{"1.e2tail", "1.e2", .Decimal, 100, 1, 1, 0},
 		{"0x1.p2tail", "0x1.p2", .Hex_Float, 4, 1, 1, 0},
 		{"0x1face!", "0x1face", .Hex_Integer, 129742, 1, 5, 0},

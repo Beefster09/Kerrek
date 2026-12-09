@@ -139,4 +139,42 @@ Poison :: struct {
 span :: proc {
 	expression_span,
 	statement_span,
+	symbol_span,
+}
+
+symbol_span :: proc(symbol: Symbol) -> Span {
+	switch sym in symbol {
+	case ^Annotation_Def:
+		return sym.span
+	case ^Global_Variable:
+		return sym.span
+	case ^Base_Unit:
+		return sym.span
+	case ^Capability:
+		return sym.span
+	case ^Local_Variable:
+		return sym.span
+	case ^Formal_Parameter:
+		return sym.span
+	case ^Foreign_Function:
+		return sym.span
+	case ^Func_Definition:
+		return sym.span
+	case ^Func_Overload_Group:
+		return sym.span
+	case ^Func_Return:
+		return sym.span
+	case ^Struct_Type:
+		return sym.span
+	case ^Interface:
+		return sym.span
+	case ^Interface_Impl:
+		return sym.span
+	case ^Enum_Type:
+		return sym.span
+	case ^Distinct_Type:
+		return sym.span
+	}
+
+	return {}
 }

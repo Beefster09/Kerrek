@@ -33,8 +33,8 @@ test_invalid_compound_units_fail :: proc(t: ^testing.T) {
 	hir.init(&tu)
 	defer hir.destroy(&tu)
 	ts: Translation_State
-	init_state(&ts, &res, &pkg, &tu)
-	defer destroy_state(&ts)
+	_init_state(&ts, &res, &pkg, &tu)
+	defer _destroy_state(&ts)
 
 	scope := resolver.temp_scope(nil)
 	base_unit := resolver.new_symbol(&res, resolver.Base_Unit, "meter")
@@ -47,22 +47,26 @@ test_invalid_compound_units_fail :: proc(t: ^testing.T) {
 	} {
 		{
 			name = "unresolved component",
-			unit = {components = []ast.Unit_Component {
-				{base = {path = []common.Name{{id = "not_a_unit"}}}},
-			}},
+			unit = {
+				components = []ast.Unit_Component {
+					{base = {path = []common.Name{{id = "not_a_unit"}}}},
+				},
+			},
 		},
 		{
 			name = "combined exponent overflow",
-			unit = {components = []ast.Unit_Component {
-				{
-					base = {path = []common.Name{{id = "meter"}}},
-					exponent = ast.Integer_Unit_Exponent{exp = 1023},
+			unit = {
+				components = []ast.Unit_Component {
+					{
+						base = {path = []common.Name{{id = "meter"}}},
+						exponent = ast.Integer_Unit_Exponent{exp = 1023},
+					},
+					{
+						base = {path = []common.Name{{id = "meter"}}},
+						exponent = ast.Integer_Unit_Exponent{exp = 1023},
+					},
 				},
-				{
-					base = {path = []common.Name{{id = "meter"}}},
-					exponent = ast.Integer_Unit_Exponent{exp = 1023},
-				},
-			}},
+			},
 		},
 	}
 

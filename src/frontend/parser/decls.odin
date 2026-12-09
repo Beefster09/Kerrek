@@ -517,6 +517,7 @@ _struct_def :: proc(ps: ^Parser_State, anonymous_ok := false) -> ^ast.Struct_Def
 					type = field_type,
 					unit = unit,
 				}
+				_attach_annotations(field, &annotations)
 				append(&fields, field)
 			} else {
 				_error_here(

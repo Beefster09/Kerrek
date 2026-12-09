@@ -134,11 +134,16 @@ func fhqwhgads() {
 	\\ let voxels: [#3][3]UInt8;
 	\\ let crazy: [#16; owned]String;
 	let matrix: [4,4]Real32;
+	let x = matrix[*];
+	let y = matrix[.., 1];
+	let z = matrix[3, .. step -1];
+	let w = matrix[2.., ..2];
+	let v = matrix[step 2, *];
 	\\ let crap: [dynamic]Rune; \\ this doesn't initialize properly... yet
 }
 
 func burninate_peasants() {
-	let trogdor: Trogdor;
+	let trogdor: Trogdor = ...;
 }
 
 struct Trogdor {

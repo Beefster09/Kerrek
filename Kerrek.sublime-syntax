@@ -21,7 +21,7 @@ contexts:
       scope: keyword.operator.word.kerrek
     - match: '\b(dynamic|future|owned|shared|weak)\b|\^'
       scope: storage.modifier.kerrek
-    - match: '\b(nil|zero|true|false|context|\.{3})\b'
+    - match: '\b(nil|zero|true|false|context)\b|\.{3}'
       scope: constant.language.kerrek
     - match: '\b(type|distinct|map)\b'
       scope: keyword.declaration.type.kerrek
@@ -73,7 +73,9 @@ contexts:
       scope: punctuation.terminator.kerrek
     - match: '='
       scope: keyword.operator.assignment.kerrek
-    - match: '(\||\:|\,|->|\.{2}[<=]?)'
+    - match: '\.{2}[<=]?'
+      scope: keyword.operator.slicing.kerrek
+    - match: '(\||\:|\,|->)'
       scope: punctuation.separator.kerrek
     - match: '\.'
       scope: punctuation.accessor.kerrek

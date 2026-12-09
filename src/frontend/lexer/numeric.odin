@@ -152,7 +152,12 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 				fallback_format = format
 				state = .Decimal_Exponent
 			case:
-				length = i
+				if src[i - 1] == '.' {
+					format = .Decimal_Integer
+					length = i - 1
+				} else {
+					length = i
+				}
 				return
 			}
 
@@ -236,7 +241,12 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 				fallback_format = format
 				state = .Hex_Exponent
 			case:
-				length = i
+				if src[i - 1] == '.' {
+					format = .Hex_Integer
+					length = i - 1
+				} else {
+					length = i
+				}
 				return
 			}
 

@@ -154,7 +154,38 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			}
 			atom = callish_expr
 		case Punctuation.LSquare:
-			diagnostics.emit(.Not_Implemented, tok.span, "index expressions not yet supported")
+			ps.cur_token += 1
+
+			args := make([dynamic]ast.Index_Argument)
+			for {
+				arg := _index_argument(ps)
+				if arg == nil {
+					return nil
+				}
+				append(&args, arg)
+
+				if !_just_match(ps, Punctuation.Comma) {
+					break
+				}
+
+				if _would_match(ps, Punctuation.RSquare) {
+					break
+				}
+			}
+
+			rs, rs_ok := _match(ps, Punctuation.RSquare)
+			if !rs_ok {
+				_error_here(ps, "expected ']' here")
+				return nil
+			}
+
+			index_expr := new(ast.Index_Expr)
+			index_expr^ = {
+				span       = common.merge_spans(ast.span(atom), rs[0].span),
+				collection = atom,
+				args       = args[:],
+			}
+			atom = index_expr
 		case:
 			break suffixes
 		}
@@ -191,7 +222,7 @@ _arg_list :: proc(ps: ^Parser_State) -> ([]ast.Argument, common.Span, bool) {
 		append(&args, ast.Argument{span, name, expr})
 
 		if !_just_match(ps, Punctuation.Comma) {
-			if (_peek(ps) or_else {}).what != Punctuation.RParen {
+			if !_would_match(ps, Punctuation.RParen) {
 				_error_here(ps, "expected argument list to be closed")
 				return nil, {}, false
 			}
@@ -226,6 +257,77 @@ _expr_list :: proc(ps: ^Parser_State, end: union {
 	shrink(&exprs)
 
 	return exprs[:], true
+}
+
+_index_argument :: proc(ps: ^Parser_State) -> ast.Index_Argument {
+	if m, ok := _match(ps, Punctuation.Star); ok {
+		spread := new(ast.Dimension_Spread)
+		spread.span = m[0].span
+		return spread
+	}
+
+
+	start, end, step: ast.Expression
+	is_slice := false
+
+	first, last: common.Span
+
+	if !_would_match_any(ps, Punctuation.DDot, Keyword.Step) {
+		start = _expr(ps)
+		if start == nil {
+			_error_here(ps, "expected an expression here (before ..)")
+			return nil
+		}
+		first = ast.span(start)
+		last = ast.span(start)
+	}
+
+	if ddot, ok := _match(ps, Punctuation.DDot); ok {
+		is_slice = true
+		if !_would_match_any(ps, Punctuation.Comma, Punctuation.RSquare, Keyword.Step) {
+			end = _expr(ps)
+			if end == nil {
+				_error_here(ps, "expected an expression here (after ..)")
+				return nil
+			}
+			if start == nil {
+				first = ddot[0].span
+			}
+			last = ast.span(start)
+		} else {
+			if start == nil {
+				first = ddot[0].span
+			}
+			last = ddot[0].span
+		}
+	}
+
+	if kw, ok := _match(ps, Keyword.Step); ok {
+		is_slice = true
+		step = _expr(ps)
+		if step == nil {
+			_error_here(ps, "expected an expression here (after step)")
+			return nil
+		}
+		if start == nil && end == nil {
+			first = kw[0].span
+		}
+		last = ast.span(step)
+	}
+
+	if is_slice {
+		slice := new(ast.Index_Slice)
+		slice^ = {
+			span  = common.merge_spans(first, last),
+			start = start,
+			end   = end,
+			step  = step,
+		}
+		return slice
+	} else {
+		assert(start != nil)
+		return start
+	}
 }
 
 

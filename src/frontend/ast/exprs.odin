@@ -114,7 +114,24 @@ Unit_Reinterpret_Expr :: struct {
 Index_Expr :: struct {
 	span:       Span,
 	collection: Expression,
-	args:       []Argument,
+	args:       []Index_Argument,
+}
+
+Index_Argument :: union {
+	Expression,
+	^Index_Slice,
+	^Dimension_Spread,
+}
+
+Index_Slice :: struct {
+	span:  Span,
+	start: Expression,
+	end:   Expression,
+	step:  Expression,
+}
+
+Dimension_Spread :: struct {
+	span: Span,
 }
 
 Callish_Expr :: struct {

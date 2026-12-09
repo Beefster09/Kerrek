@@ -96,6 +96,17 @@ _test_arguments_equal :: proc(left, right: []ast.Argument) -> bool {
 }
 
 
+_test_index_arguments_equal :: proc(left, right: []ast.Index_Argument) -> bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for arg, i in left {
+		// CODEX: implement this
+	}
+	return true
+}
+
+
 _test_types_equal :: proc(left, right: ast.Type_Expression) -> bool {
 	switch node in left {
 	case ^ast.Simple_Type:
@@ -103,25 +114,29 @@ _test_types_equal :: proc(left, right: ast.Type_Expression) -> bool {
 		return ok && _test_qualified_names_equal(node.type, other.type)
 	case ^ast.Type_With_Args:
 		other, ok := right.(^ast.Type_With_Args)
-		return ok &&
-		       _test_qualified_names_equal(node.base, other.base) &&
-		       _test_arguments_equal(node.args, other.args)
+		return(
+			ok &&
+			_test_qualified_names_equal(node.base, other.base) &&
+			_test_arguments_equal(node.args, other.args) \
+		)
 	case ^ast.Generic_Type:
 		other, ok := right.(^ast.Generic_Type)
-		return ok &&
-		       _test_names_equal(node.name, other.name) &&
-		       _test_types_equal(node.bound, other.bound)
+		return(
+			ok &&
+			_test_names_equal(node.name, other.name) &&
+			_test_types_equal(node.bound, other.bound) \
+		)
 	case ^ast.Optional_Type:
 		other, ok := right.(^ast.Optional_Type)
 		return ok && _test_types_equal(node.base, other.base)
 	case ^ast.Pointer_Type:
 		other, ok := right.(^ast.Pointer_Type)
-		return ok &&
-		       node.ownership == other.ownership &&
-		       _test_types_equal(node.to, other.to)
+		return ok && node.ownership == other.ownership && _test_types_equal(node.to, other.to)
 	case ^ast.Static_Array_Type:
 		other, ok := right.(^ast.Static_Array_Type)
-		if !ok || !_test_types_equal(node.elem, other.elem) || len(node.shape) != len(other.shape) {
+		if !ok ||
+		   !_test_types_equal(node.elem, other.elem) ||
+		   len(node.shape) != len(other.shape) {
 			return false
 		}
 		for dimension, i in node.shape {
@@ -135,10 +150,12 @@ _test_types_equal :: proc(left, right: ast.Type_Expression) -> bool {
 		return ok && _test_types_equal(node.elem, other.elem)
 	case ^ast.View_Type:
 		other, ok := right.(^ast.View_Type)
-		return ok &&
-		       node.ownership == other.ownership &&
-		       _test_types_equal(node.elem, other.elem) &&
-		       _test_expressions_equal(node.dimensions, other.dimensions)
+		return(
+			ok &&
+			node.ownership == other.ownership &&
+			_test_types_equal(node.elem, other.elem) &&
+			_test_expressions_equal(node.dimensions, other.dimensions) \
+		)
 	case ^ast.Type_With_Tags:
 		other, ok := right.(^ast.Type_With_Tags)
 		if !ok || !_test_types_equal(node.base, other.base) || len(node.tags) != len(other.tags) {
@@ -167,17 +184,21 @@ _test_expressions_equal :: proc(left, right: ast.Expression) -> bool {
 		return ok
 	case ^ast.Field_Access_Expr:
 		other, ok := right.(^ast.Field_Access_Expr)
-		return ok &&
-		       _test_expressions_equal(node.base, other.base) &&
-		       _test_names_equal(node.field, other.field)
+		return(
+			ok &&
+			_test_expressions_equal(node.base, other.base) &&
+			_test_names_equal(node.field, other.field) \
+		)
 	case ^ast.Scalar_Literal_Expr:
 		other, ok := right.(^ast.Scalar_Literal_Expr)
-		return ok &&
-		       node.value == other.value &&
-		       node.format == other.format &&
-		       node.digits == other.digits &&
-		       node.scale == other.scale &&
-		       _test_compound_units_equal(node.unit, other.unit)
+		return(
+			ok &&
+			node.value == other.value &&
+			node.format == other.format &&
+			node.digits == other.digits &&
+			node.scale == other.scale &&
+			_test_compound_units_equal(node.unit, other.unit) \
+		)
 	case ^ast.Simple_Literal_Expr:
 		other, ok := right.(^ast.Simple_Literal_Expr)
 		return ok && node.value == other.value
@@ -186,18 +207,22 @@ _test_expressions_equal :: proc(left, right: ast.Expression) -> bool {
 		return ok && _test_types_equal(node.type, other.type)
 	case ^ast.Implicit_Enum_Expr:
 		other, ok := right.(^ast.Implicit_Enum_Expr)
-		return ok &&
-		       _test_names_equal(node.name, other.name) &&
-		       _test_expressions_equal(node.payload, other.payload)
+		return(
+			ok &&
+			_test_names_equal(node.name, other.name) &&
+			_test_expressions_equal(node.payload, other.payload) \
+		)
 	case ^ast.Move_Expr:
 		other, ok := right.(^ast.Move_Expr)
 		return ok && _test_expressions_equal(node.expr, other.expr)
 	case ^ast.Binop_Expr:
 		other, ok := right.(^ast.Binop_Expr)
-		return ok &&
-		       node.op == other.op &&
-		       _test_expressions_equal(node.lhs, other.lhs) &&
-		       _test_expressions_equal(node.rhs, other.rhs)
+		return(
+			ok &&
+			node.op == other.op &&
+			_test_expressions_equal(node.lhs, other.lhs) &&
+			_test_expressions_equal(node.rhs, other.rhs) \
+		)
 	case ^ast.Unary_Expr:
 		other, ok := right.(^ast.Unary_Expr)
 		return ok && node.op == other.op && _test_expressions_equal(node.expr, other.expr)
@@ -209,29 +234,39 @@ _test_expressions_equal :: proc(left, right: ast.Expression) -> bool {
 		return ok && _test_expressions_equal(node.expr, other.expr)
 	case ^ast.Cast_Expr:
 		other, ok := right.(^ast.Cast_Expr)
-		return ok &&
-		       _test_expressions_equal(node.expr, other.expr) &&
-		       _test_types_equal(node.to, other.to)
+		return(
+			ok &&
+			_test_expressions_equal(node.expr, other.expr) &&
+			_test_types_equal(node.to, other.to) \
+		)
 	case ^ast.Unit_Conversion_Expr:
 		other, ok := right.(^ast.Unit_Conversion_Expr)
-		return ok &&
-		       _test_expressions_equal(node.expr, other.expr) &&
-		       _test_compound_units_equal(node.to, other.to)
+		return(
+			ok &&
+			_test_expressions_equal(node.expr, other.expr) &&
+			_test_compound_units_equal(node.to, other.to) \
+		)
 	case ^ast.Unit_Reinterpret_Expr:
 		other, ok := right.(^ast.Unit_Reinterpret_Expr)
-		return ok &&
-		       _test_expressions_equal(node.expr, other.expr) &&
-		       _test_declared_units_equal(node.new_unit, other.new_unit)
+		return(
+			ok &&
+			_test_expressions_equal(node.expr, other.expr) &&
+			_test_declared_units_equal(node.new_unit, other.new_unit) \
+		)
 	case ^ast.Index_Expr:
 		other, ok := right.(^ast.Index_Expr)
-		return ok &&
-		       _test_expressions_equal(node.collection, other.collection) &&
-		       _test_arguments_equal(node.args, other.args)
+		return(
+			ok &&
+			_test_expressions_equal(node.collection, other.collection) &&
+			_test_index_arguments_equal(node.args, other.args) \
+		)
 	case ^ast.Callish_Expr:
 		other, ok := right.(^ast.Callish_Expr)
-		return ok &&
-		       _test_expressions_equal(node.callee, other.callee) &&
-		       _test_arguments_equal(node.args, other.args)
+		return(
+			ok &&
+			_test_expressions_equal(node.callee, other.callee) &&
+			_test_arguments_equal(node.args, other.args) \
+		)
 	case ^ast.Type_Expr_Expr:
 		other, ok := right.(^ast.Type_Expr_Expr)
 		if !ok || node.type == nil || other.type == nil {

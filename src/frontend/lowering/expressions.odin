@@ -229,7 +229,7 @@ _lower_constant :: proc(fb: ^Func_Builder, constant: ^hir.Const_Expr) -> mir.Ope
 	case bool:
 		return mir.Constant(value)
 	case hir.Nil_Of:
-		assert(analysis.is_pointer(constant.type))
+		assert(analysis.is_nilable(constant.type))
 		return mir.Constant(nil)
 	case hir.Zero_Of:
 		#partial switch underlying in analysis.underlying_type(constant.type).(hir.Type) {

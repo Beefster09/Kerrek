@@ -142,6 +142,37 @@ _would_match :: proc(ps: ^Parser_State, expected: ..union {
 	return true
 }
 
+_would_match_any :: proc(ps: ^Parser_State, possibilities: ..union {
+		Punctuation,
+		Keyword,
+		Directive,
+	}) -> bool {
+
+	tok, exists := _peek(ps)
+	if !exists {
+		return false
+	}
+
+	for possibility in possibilities {
+		switch poss in possibility {
+		case Punctuation:
+			if tok.what == poss {
+				return true
+			}
+		case Keyword:
+			if tok.what == poss {
+				return true
+			}
+		case Directive:
+			if tok.what == poss {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 _just_match :: proc(ps: ^Parser_State, expected: ..union {
 		Punctuation,
 		Keyword,
