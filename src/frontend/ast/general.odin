@@ -41,6 +41,7 @@ fmt_qualname :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 
 span :: proc {
 	expression_span,
+	index_arg_span,
 	type_span,
 	unit_span,
 }

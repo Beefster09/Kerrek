@@ -208,6 +208,9 @@ _array_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 		view_ownership = .Weak
 
 	case Keyword.Dynamic:
+		// CONSIDER: [*]type or [...]type for dynamic arrays
+		// it's syntactically unambiguous and saves a keyword
+		// but looks similar to slicing syntax and might be confusing
 		if !_just_match(ps, Punctuation.RSquare) {
 			_error_here(ps, "expected ']' here")
 			return nil

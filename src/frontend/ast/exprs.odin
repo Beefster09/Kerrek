@@ -195,3 +195,17 @@ expression_span :: proc "contextless" (expr: Expression) -> Span {
 
 	return {}
 }
+
+
+index_arg_span :: proc "contextless" (arg: Index_Argument) -> Span {
+	switch arg in arg {
+	case Expression:
+		return expression_span(arg)
+	case ^Index_Slice:
+		return arg.span
+	case ^Dimension_Spread:
+		return arg.span
+	}
+
+	return {}
+}

@@ -1,6 +1,7 @@
 package analysis
 
 import "base:runtime"
+import "core:fmt"
 import "core:reflect"
 import "core:strings"
 
@@ -194,6 +195,12 @@ evaluate :: proc(
 	case ^ast.Field_Access_Expr:
 		return _eval_field_access(ts, node, scope)
 
+	case ^ast.Index_Expr:
+		return _eval_index_expr(ts, node, scope)
+
+	case ^ast.Callish_Expr:
+		return _eval_callish_expr(ts, node, scope)
+
 	case ^ast.Unit_Reinterpret_Expr:
 		new_unit: hir.Realized_Unit
 		switch unit in node.new_unit {
@@ -266,10 +273,6 @@ evaluate :: proc(
 		return _not_implemented(ts, node)
 	case ^ast.Unit_Conversion_Expr:
 		return _not_implemented(ts, node)
-	case ^ast.Index_Expr:
-		return _not_implemented(ts, node)
-	case ^ast.Callish_Expr:
-		return _eval_callish_expr(ts, node, scope)
 	case ^ast.Type_Expr_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Unit_Expr:
@@ -417,6 +420,12 @@ _eval_field_access :: proc(
 ) -> Eval_Result {
 	switch base in evaluate(ts, node.base, scope) {
 	case Comptime_Value:
+		diagnostics.emit(
+			.Invalid_Field_Access,
+			node.field.span,
+			"compile-time constants do not have fields",
+		)
+
 	case hir.Expression:
 		type, _, ok := hir.type_and_unit(base)
 		if !ok {
@@ -427,17 +436,17 @@ _eval_field_access :: proc(
 					"field access is not possible on expressions which do not return values",
 				)
 			}
-			return nil
+			return hir.Expression(poison(ts, node.span))
 		}
 
 		_access_field :: proc(
 			ts: ^Translation_State,
-			of: hir.Type,
 			base: hir.Expression,
+			base_type: hir.Type,
 			node: ^ast.Field_Access_Expr,
 			deref_count: int = 0,
 		) -> hir.Expression {
-			switch type in of {
+			switch type in base_type {
 			case ^hir.Struct_Type:
 				for sfield in type.fields {
 					if sfield.name.id == node.field.id {
@@ -463,7 +472,7 @@ _eval_field_access :: proc(
 			case ^hir.Enum_Type:
 				panic("TODO: enum field access? does it even make sense?")
 			case ^hir.Distinct_Type:
-				return _access_field(ts, type.underlying, base, node, deref_count)
+				return _access_field(ts, base, type.underlying, node, deref_count)
 			case ^hir.Interface:
 				panic("TODO: hir syntactic sugar on interface field access and calls")
 			case ^hir.Fixed_Array_Type:
@@ -486,9 +495,9 @@ _eval_field_access :: proc(
 					)
 					return nil
 				}
-				return _access_field(ts, type.to, base, node, deref_count + 1)
+				return _access_field(ts, base, type.to, node, deref_count + 1)
 			case ^hir.Tagged_Type:
-				return _access_field(ts, type.base, base, node, deref_count)
+				return _access_field(ts, base, type.base, node, deref_count)
 
 			case hir.Primitive_Type:
 				#partial switch type {
@@ -507,15 +516,15 @@ _eval_field_access :: proc(
 
 			diagnostics.emit(
 				.Invalid_Field_Access,
-				node.field.span,
+				ast.span(node.base),
 				"field access not allowed on expressions of type %s",
-				of,
+				base_type,
 			)
 
 			return nil
 		}
 
-		fa := _access_field(ts, type, base, node)
+		fa := _access_field(ts, base, type, node)
 		if fa != nil {
 			return fa
 		}
@@ -545,6 +554,330 @@ _eval_field_access :: proc(
 				)
 			}
 		}
+	}
+
+	return hir.Expression(poison(ts, node.span))
+}
+
+_eval_index_expr :: proc(
+	ts: ^Translation_State,
+	node: ^ast.Index_Expr,
+	scope: resolver.Scope,
+) -> Eval_Result {
+	_eval_arguments :: proc(
+		ts: ^Translation_State,
+		num_dimensions: int,
+		src: []ast.Index_Argument,
+		scope: resolver.Scope,
+	) -> (
+		result: []hir.Index_Argument,
+		slice_count: int,
+		all_ok: bool,
+	) {
+		all_ok = true
+		result = make([]hir.Index_Argument, num_dimensions, ts.output.allocator)
+
+		too_big := false
+
+		dest_idx := 0
+		spread_seen_at := -1
+		for src_arg_raw, src_idx in src {
+			if dest_idx >= num_dimensions {
+				too_big = true
+				break
+			}
+
+			switch src_arg in src_arg_raw {
+			case ast.Expression:
+				// FIXME: this should permit all integer types via implicit conversion
+				arg, ok := build_expr(ts, src_arg, scope, hir.Primitive_Type.Int)
+				all_ok &&= ok
+				result[dest_idx] = arg
+
+			case ^ast.Index_Slice:
+				arg := new(hir.Index_Slice, ts.output.allocator)
+				arg.span = src_arg.span
+
+				ok: bool
+				if src_arg.start != nil {
+					arg.start, ok = build_expr(ts, src_arg.start, scope, hir.Primitive_Type.Int)
+					all_ok &&= ok
+				}
+
+				if src_arg.end != nil {
+					arg.end, ok = build_expr(ts, src_arg.end, scope, hir.Primitive_Type.Int)
+					all_ok &&= ok
+				}
+
+				if src_arg.step != nil {
+					arg.step, ok = build_expr(ts, src_arg.step, scope, hir.Primitive_Type.Int)
+					all_ok &&= ok
+				} else {
+					arg.step = materialize_primitive(ts, 1, src_arg.span)
+				}
+
+				result[dest_idx] = arg
+				slice_count += 1
+
+			case ^ast.Dimension_Spread:
+				if spread_seen_at < 0 {
+					spread_seen_at = src_idx
+					spread_size := num_dimensions - (len(src) - 1)
+
+					if spread_size < 0 {
+						too_big = true
+					}
+
+					fmt.println(num_dimensions, len(src), src_idx, spread_size)
+
+					if spread_size > 0 {
+						for offset in 0 ..< spread_size {
+							arg := new(hir.Index_Slice, ts.output.allocator)
+							arg^ = {
+								span = src_arg.span,
+								step = materialize_primitive(ts, 1, src_arg.span),
+							}
+							result[dest_idx] = arg
+							dest_idx += 1
+						}
+					}
+					slice_count += spread_size
+				} else {
+					diag := diagnostics.emit(
+						.Invalid_Dimension_Spread,
+						src_arg.span,
+						"dimension spreads are only allowed once in an index expression",
+					)
+					diagnostics.reference(
+						diag,
+						src[spread_seen_at].(^ast.Dimension_Spread).span,
+						"a dimension spread was previously encountered here",
+					)
+					all_ok = false
+				}
+			}
+			dest_idx += 1
+		}
+
+		// FIXME: the counting here might be off if there are two or more * spreads,
+		// leading to multiple contradictory diagnostics
+		// this could be fixed by scanning for dimension spreads beforehand
+
+		if too_big {
+			diag := diagnostics.emit(
+				.Index_Dimension_Mismatch,
+				common.merge_spans(ast.span(src[0]), ast.span(src[len(src) - 1])),
+				"too many index arguments were given here",
+			)
+			diagnostics.note(
+				diag,
+				"expected %d arguments, got %d",
+				num_dimensions,
+				len(src) - int(spread_seen_at >= 0),
+				label = "detail",
+				disposition = .Negative,
+			)
+		} else if spread_seen_at < 0 && len(src) < num_dimensions {
+			diag := diagnostics.emit(
+				.Index_Dimension_Mismatch,
+				common.merge_spans(ast.span(src[0]), ast.span(src[len(src) - 1])),
+				"not enough index arguments were given here",
+			)
+			diagnostics.note(
+				diag,
+				"expected %d arguments, got %d",
+				num_dimensions,
+				len(src) - int(spread_seen_at >= 0),
+				label = "detail",
+				disposition = .Negative,
+			)
+		}
+
+		return
+	}
+
+	_select_index :: proc(
+		ts: ^Translation_State,
+		collection: hir.Expression,
+		collection_type: hir.Type,
+		node: ^ast.Index_Expr,
+		scope: resolver.Scope,
+	) -> ^hir.Index_Expr {
+		switch type in collection_type {
+		case hir.Primitive_Type:
+			if type == .String {
+				args, slice_count, ok := _eval_arguments(ts, 1, node.args, scope)
+				if !ok {
+					return nil
+				}
+
+				idx_expr := new(hir.Index_Expr)
+				idx_expr^ = {
+					span       = node.span,
+					collection = collection,
+					args       = args,
+					type       = hir.Primitive_Type.Byte, // or should this be Rune ?
+				}
+				return idx_expr
+			}
+
+		case ^hir.Fixed_Array_Type:
+			args, slice_count, ok := _eval_arguments(ts, len(type.shape), node.args, scope)
+			if !ok {
+				return nil
+			}
+
+			result_type: hir.Type
+			if slice_count == 0 {
+				result_type = type.elem
+			} else {
+				view := new(hir.View_Type)
+				view^ = {
+					elem       = type.elem,
+					dimensions = slice_count,
+					ownership  = .Borrow,
+				}
+			}
+
+			idx_expr := new(hir.Index_Expr)
+			idx_expr^ = {
+				span       = node.span,
+				collection = collection,
+				args       = args,
+				type       = result_type,
+			}
+			return idx_expr
+
+		case ^hir.Dynamic_Array_Type:
+			args, slice_count, ok := _eval_arguments(ts, 1, node.args, scope)
+			if !ok {
+				return nil
+			}
+
+			result_type: hir.Type
+			if slice_count == 0 {
+				result_type = type.elem
+			} else {
+				view := new(hir.View_Type)
+				view^ = {
+					elem       = type.elem,
+					dimensions = slice_count,
+					ownership  = .Borrow,
+				}
+			}
+
+			idx_expr := new(hir.Index_Expr)
+			idx_expr^ = {
+				span       = node.span,
+				collection = collection,
+				args       = args,
+				type       = result_type,
+			}
+			return idx_expr
+
+		case ^hir.View_Type:
+			args, slice_count, ok := _eval_arguments(ts, type.dimensions, node.args, scope)
+			if !ok {
+				return nil
+			}
+
+			result_type: hir.Type
+			if slice_count == 0 {
+				result_type = type.elem
+			} else {
+				view := new(hir.View_Type)
+				view^ = {
+					elem       = type.elem,
+					dimensions = slice_count,
+					ownership  = .Borrow,
+				}
+			}
+
+			idx_expr := new(hir.Index_Expr)
+			idx_expr^ = {
+				span       = node.span,
+				collection = collection,
+				args       = args,
+				type       = result_type,
+			}
+			return idx_expr
+
+		case ^hir.Map_Type:
+			if len(node.args) == 1 {
+				if src_arg, is_expr := node.args[0].(ast.Expression); is_expr {
+					arg, ok := build_expr(ts, src_arg, scope, type.key)
+					if !ok {
+						return nil
+					}
+					args := make([]hir.Index_Argument, 1, ts.output.allocator)
+					args[0] = arg
+					idx_expr := new(hir.Index_Expr)
+					idx_expr^ = {
+						span       = node.span,
+						collection = collection,
+						args       = args,
+						type       = type.value,
+					}
+					return idx_expr
+				}
+			}
+
+			diagnostics.emit(
+				.Invalid_Index_Of,
+				ast.span(node.collection),
+				"map indexing only allows a single key",
+				collection_type,
+			)
+			return nil
+
+		case ^hir.Tagged_Type:
+			return _select_index(ts, collection, type.base, node, scope)
+		case ^hir.Distinct_Type:
+			return _select_index(ts, collection, type.underlying, node, scope)
+
+		case hir.Fixed_Decimal:
+		case ^hir.Struct_Type:
+		case ^hir.Enum_Type:
+		case ^hir.Interface:
+		case ^hir.Generic_Type:
+		case ^hir.Optional_Type:
+		case ^hir.Pointer_Type:
+		case ^hir.Func_Type:
+		}
+
+		diagnostics.emit(
+			.Invalid_Index_Of,
+			ast.span(node.collection),
+			"indexing not allowed on expressions of type %s",
+			collection_type,
+		)
+
+		return nil
+	}
+
+	switch collection in evaluate(ts, node.collection, scope) {
+	case Comptime_Value:
+		panic("TODO: comptime evaluation of index expressions")
+
+	case hir.Expression:
+		type, unit, type_ok := hir.type_and_unit(collection)
+		if !type_ok {
+			if _, is_poison := collection.(^hir.Poison); !is_poison {
+				diagnostics.emit(
+					.Invalid_Index_Of,
+					hir.span(collection),
+					"indexing is not possible on expressions which do not return values",
+				)
+			}
+			return hir.Expression(poison(ts, node.span))
+		}
+
+		if ind := _select_index(ts, collection, type, node, scope); ind != nil {
+			ind.unit = unit
+			return hir.Expression(ind)
+		}
+	case ^resolver.Import:
+		diagnostics.emit(.Invalid_Index_Of, ast.span(node.collection), "you cannot index imports")
 	}
 
 	return hir.Expression(poison(ts, node.span))

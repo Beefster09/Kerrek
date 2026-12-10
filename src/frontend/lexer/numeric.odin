@@ -44,11 +44,13 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 		Start,
 		Leading_Zero,
 		Decimal_Whole,
+		Decimal_Fraction_Start,
 		Decimal_Fraction,
 		Decimal_Exponent,
 		Decimal_Exponent_Digits,
 		Hex_First_Digit,
 		Hex_Whole,
+		Hex_Fraction_Start,
 		Hex_Fraction,
 		Hex_Exponent,
 		Hex_Exponent_Digits,
@@ -119,8 +121,7 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 					return
 				}
 			case '.':
-				format = .Decimal
-				state = .Decimal_Fraction
+				state = .Decimal_Fraction_Start
 			case 'e', 'E':
 				if _exponent_marker_starts_identifier(src, i) {
 					length = i
@@ -132,6 +133,16 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 				state = .Decimal_Exponent
 			case:
 				length = i
+				return
+			}
+
+		case .Decimal_Fraction_Start:
+			switch c {
+			case '0' ..= '9':
+				state = .Decimal_Fraction
+				format = .Decimal
+			case:
+				length = i - 1
 				return
 			}
 
@@ -152,12 +163,7 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 				fallback_format = format
 				state = .Decimal_Exponent
 			case:
-				if src[i - 1] == '.' {
-					format = .Decimal_Integer
-					length = i - 1
-				} else {
-					length = i
-				}
+				length = i
 				return
 			}
 
@@ -208,8 +214,7 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 					return
 				}
 			case '.':
-				format = .Hex_Float
-				state = .Hex_Fraction
+				state = .Hex_Fraction_Start
 			case 'p', 'P':
 				if _exponent_marker_starts_identifier(src, i) {
 					length = i
@@ -221,6 +226,16 @@ _scan_numeric_dfa :: proc(src: string) -> (length: int, format: Number_Format) {
 				state = .Hex_Exponent
 			case:
 				length = i
+				return
+			}
+
+		case .Hex_Fraction_Start:
+			switch c {
+			case '0' ..= '9', 'a' ..= 'f', 'A' ..= 'F':
+				format = .Hex_Float
+				state = .Hex_Fraction
+			case:
+				length = i - 1
 				return
 			}
 

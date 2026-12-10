@@ -267,7 +267,16 @@ _poisoned_expression :: proc(expr: hir.Expression) -> bool {
 		return _poisoned_expression(node.expr)
 	case ^hir.Index_Expr:
 		if _poisoned_expression(node.collection) {return true}
-		for arg in node.args {if _poisoned_expression(arg) {return true}}
+		for arg in node.args {
+			switch a in arg {
+			case hir.Expression:
+				if _poisoned_expression(a) {return true}
+			case ^hir.Index_Slice:
+				if _poisoned_expression(a.start) ||
+				   _poisoned_expression(a.end) ||
+				   _poisoned_expression(a.step) {return true}
+			}
+		}
 	case ^hir.Static_Call_Expr:
 		for arg in node.args {if _poisoned_expression(arg) {return true}}
 	case ^hir.Dynamic_Call_Expr:

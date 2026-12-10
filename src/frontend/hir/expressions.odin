@@ -294,7 +294,19 @@ Unit_Reinterpret_Expr :: struct {
 Index_Expr :: struct {
 	using _:    _Expr_Header,
 	collection: Expression,
-	args:       []Expression,
+	args:       []Index_Argument,
+}
+
+Index_Argument :: union {
+	Expression,
+	^Index_Slice,
+}
+
+Index_Slice :: struct {
+	span:  Span,
+	start: Expression,
+	end:   Expression,
+	step:  Expression,
 }
 
 Static_Func_Expr :: struct {

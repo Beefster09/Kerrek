@@ -365,7 +365,7 @@ test_numeric_literals :: proc(t: ^testing.T) {
 		"-",
 		"*",
 		"/",
-		"// comment",
+		"// divisor",
 		"%",
 		"&",
 		"|",
@@ -420,8 +420,8 @@ test_numeric_literals :: proc(t: ^testing.T) {
 		{"1.", "1", .Decimal_Integer, 1, 1, 1, 0},
 		{"1..", "1", .Decimal_Integer, 1, 1, 1, 0},
 		{"1...tail", "1", .Decimal_Integer, 1, 1, 1, 0},
-		{"1.e2tail", "1.e2", .Decimal, 100, 1, 1, 0},
-		{"0x1.p2tail", "0x1.p2", .Hex_Float, 4, 1, 1, 0},
+		{"1.e2tail", "1", .Decimal_Integer, 1, 1, 1, 0},
+		{"0x1.p2tail", "0x1", .Hex_Integer, 1, 1, 1, 0},
 		{"0x1face!", "0x1face", .Hex_Integer, 129742, 1, 5, 0},
 		{"123abc", "123", .Decimal_Integer, 123, 1, 3, 0},
 		{"0o7octal", "0o7", .Octal_Integer, 7, 1, 1, 0},
@@ -490,7 +490,7 @@ test_numeric_literals :: proc(t: ^testing.T) {
 
 		// Separators adjacent to a decimal point or exponent are not consumed.
 		{"1_.0", "1"},
-		{"1._0", "1."},
+		{"1._0", "1"},
 		{"1.0_", "1.0"},
 		{"1_e2", "1"},
 		{"1e_2", "1"},
@@ -502,7 +502,7 @@ test_numeric_literals :: proc(t: ^testing.T) {
 		{"0x1p2_", "0x1p2"},
 		{"0x1p+_2", "0x1"},
 		{"0x1p+2_", "0x1p+2"},
-		{"0x1._8", "0x1."},
+		{"0x1._8", "0x1"},
 		{"0x1.8_", "0x1.8"},
 		{"0x1.8p", "0x1.8"},
 		{"0x1.8p_2", "0x1.8"},
@@ -511,7 +511,7 @@ test_numeric_literals :: proc(t: ^testing.T) {
 		{"1example", "1"},
 		{"1eels", "1"},
 		{"0x1panda", "0x1"},
-		{"0x1.panda", "0x1."},
+		{"0x1.panda", "0x1"},
 		{"0x1.8panda", "0x1.8"},
 	}
 

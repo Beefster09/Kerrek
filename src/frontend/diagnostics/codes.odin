@@ -185,6 +185,12 @@ Code :: enum {
 	Unnamed_Foreign_Function,
 	// the given field name is not a valid member of the expression
 	Invalid_Field_Access,
+	// an index-of expression is not valid for the base collection
+	Invalid_Index_Of,
+	// more than one dimension spread appeared in an index-of expression
+	Invalid_Dimension_Spread,
+	// the incorrect number of index dimensions were provided
+	Index_Dimension_Mismatch,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -628,6 +634,21 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "the given field name is not a valid member of the expression",
+	},
+	.Invalid_Index_Of = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "an index-of expression is not valid for the base collection",
+	},
+	.Invalid_Dimension_Spread = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "more than one dimension spread appeared in an index-of expression",
+	},
+	.Index_Dimension_Mismatch = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "the incorrect number of index dimensions were provided",
 	},
 	// MISC
 	.Not_Implemented = {

@@ -1,5 +1,6 @@
 package analysis
 
+import "base:intrinsics"
 import "base:runtime"
 import "core:strings"
 
@@ -130,6 +131,79 @@ materialize_value :: proc(
 		unit  = value.unit,
 	}
 	return hir.Expression(expr), true
+}
+
+materialize_primitive :: proc(
+	ts: ^Translation_State,
+	value: $T,
+	span: common.Span,
+) -> hir.Expression where intrinsics.type_is_variant_of(hir.Value, T) ||
+	T == int {
+	prim: hir.Primitive_Type
+	when T == int {
+		prim = .Int
+	}
+	when T == i8 {
+		prim = .Int8
+	}
+	when T == u8 {
+		prim = .UInt8
+	}
+	when T == i16 {
+		prim = .Int16
+	}
+	when T == u16 {
+		prim = .UInt16
+	}
+	when T == i32 {
+		prim = .Int32
+	}
+	when T == u32 {
+		prim = .UInt32
+	}
+	when T == i64 {
+		prim = .Int64
+	}
+	when T == u64 {
+		prim = .UInt64
+	}
+	when T == i128 {
+		prim = .Int128
+	}
+	when T == u128 {
+		prim = .UInt128
+	}
+	when T == f16 {
+		prim = .Real16
+	}
+	when T == f32 {
+		prim = .Real32
+	}
+	when T == f64 {
+		prim = .Real64
+	}
+	when T == string {
+		prim = .String
+	}
+	when T == bool {
+		prim = .Bool
+	}
+	when T == exact.Decimal {
+		#panic("not supported: exact.Decimal")
+	}
+	when T == hir.Nil_Of {
+		#panic("not supported: Nil_Of")
+	}
+	when T == hir.Zero_Of {
+		#panic("not supported: Zero_Of")
+	}
+	expr := new(hir.Const_Expr, ts.output.allocator)
+	expr^ = {
+		span  = span,
+		value = i64(value) when T == int else value,
+		type  = prim,
+	}
+	return expr
 }
 
 
