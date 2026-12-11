@@ -7,11 +7,22 @@ struct RawSlice {
 	stride: Int64;
 }
 
+\\ TODO: RawView(N: Int)
 
-func raw_slice_create(count: UInt64, elem_size: UInt64) -> RawSlice {
+func raw_view1_create(count: UInt64, elem_size: UInt64) -> RawSlice {
 	let result: RawSlice = ...;
 	result.data = clib.calloc(count, elem_size);
 	result.size = count;
 	result.stride = Int64(elem_size);
 	return result;
+}
+
+func raw_view1_index(slice: RawSlice, index: Int) -> unsafe.RawPtr {
+	\\ TODO: bounds-checking
+	return unsafe.ptr_add(slice.data, index * slice.stride);
+}
+
+func raw_view1_slice(slice: RawSlice, start: Int, end: Int, by: Int) -> RawSlice {
+	\\ TODO: bounds checks
+	let new_len = end - start // abs(by);
 }

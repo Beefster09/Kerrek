@@ -680,6 +680,10 @@ is_zeroable :: proc(typ: Comptime_Type) -> bool {
 		return true
 	case hir.Type:
 		switch concrete in comptime_type {
+		case hir.Primitive_Type:
+			return concrete != .TypeID
+		case hir.Fixed_Decimal:
+			return true
 		case ^hir.Interface:
 			return false
 		case ^hir.Enum_Type:
@@ -699,13 +703,10 @@ is_zeroable :: proc(typ: Comptime_Type) -> bool {
 			return is_zeroable(concrete.underlying)
 		case ^hir.Tagged_Type:
 			return is_zeroable(concrete.base)
-		case hir.Primitive_Type:
-			return concrete != .TypeID
-		case hir.Fixed_Decimal:
-			return true
 		case ^hir.Func_Type:
 			return false
 		case ^hir.Generic_Type:
+			panic("calling is_zeroable() on generics is not valid")
 		case ^hir.Dynamic_Array_Type:
 			return true
 		case ^hir.View_Type:

@@ -73,6 +73,12 @@ build_block :: proc(
 						ast.span(dest),
 						"imports are not assignable",
 					)
+				case ^resolver.Builtin:
+					diagnostics.emit(
+						.Invalid_Assign_Destination,
+						ast.span(dest),
+						"builtins are not assignable",
+					)
 				}
 			}
 
@@ -215,6 +221,13 @@ build_block :: proc(
 					.Symbol_Not_Constant,
 					ast.expression_span(stmt.expr),
 					"imports cannot be aliased as constants",
+				)
+				all_ok = false
+			case ^resolver.Builtin:
+				diagnostics.emit(
+					.Symbol_Not_Constant,
+					ast.expression_span(stmt.expr),
+					"builtins cannot be aliased as constants",
 				)
 				all_ok = false
 			}
@@ -629,7 +642,7 @@ _build_return :: proc(
 	unit: hir.Realized_Unit
 	has_value := false
 	if stmt.value != nil {
-		built, ok := build_expr(ts, stmt.value, scope)
+		built, ok := build_expr(ts, stmt.value, scope, func.hir.ret.type)
 		if _, is_poison := built.(^hir.Poison); !ok || is_poison {
 			return nil
 		}

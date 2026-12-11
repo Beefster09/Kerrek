@@ -200,6 +200,88 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 	return .Opaque
 }
 
+_eval_unary :: proc(
+	ts: ^Translation_State,
+	unary: ^ast.Unary_Expr,
+	scope: resolver.Scope,
+	type_hint: hir.Type = nil,
+) -> Eval_Result {
+	expr := evaluate(ts, unary.expr, scope)
+
+	assert(expr != nil)
+	if poison, is_poison := util.chain_extract(expr, hir.Expression, ^hir.Poison); is_poison {
+		poison.span = unary.span
+		return hir.Expression(poison)
+	}
+
+	type, unit, has_value := _type_and_unit(expr)
+
+	if !has_value {
+		diagnostics.emit(
+			.Expected_Single_Value,
+			ast.span(unary.expr),
+			"this expression does not return a value",
+		)
+		return hir.Expression(poison(ts, unary.span))
+	}
+
+	op_compat := OP_CATEGORY_DEFS[_op_category_of(type)]
+	if unary.op not_in op_compat.supported_unops {
+		diag := diagnostics.emit(
+			.Unop_Not_Defined,
+			unary.span,
+			"operator %s is not supported for type %s",
+			common.UNARY_OP_STRINGS[unary.op],
+			type,
+		)
+		if op_compat.unop_diagnostics != nil {
+			op_compat.unop_diagnostics(diag, unary.op)
+		}
+		return hir.Expression(poison(ts, unary.span))
+	}
+
+	switch expr in expr {
+	case Comptime_Value:
+		return Comptime_Value {
+			value = _comptime_unop(unary.op, expr.value, ts.output.allocator),
+			type = type,
+			unit = unit,
+		}
+	case hir.Expression:
+		inferred_type, inferred := infer_type(type, unary.span)
+		if !inferred {
+			return hir.Expression(poison(ts, unary.span))
+		}
+		result := new(hir.Unary_Expr, ts.output.allocator)
+		result^ = {
+			span = unary.span,
+			op   = unary.op,
+			expr = expr,
+			type = inferred_type,
+			unit = unit,
+		}
+		return hir.Expression(result)
+	case ^resolver.Import:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			unary.span,
+			"this is an import, which is not a valid operand of unary %s",
+			common.UNARY_OP_STRINGS[unary.op],
+		)
+		return hir.Expression(poison(ts, unary.span))
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			unary.span,
+			"this is a builtin, which is not a valid operand of unary %s",
+			common.UNARY_OP_STRINGS[unary.op],
+		)
+		return hir.Expression(poison(ts, unary.span))
+	}
+
+	unreachable()
+}
+
 _eval_binop :: proc(
 	ts: ^Translation_State,
 	binop: ^ast.Binop_Expr,
@@ -344,7 +426,7 @@ _eval_binop :: proc(
 		l, l_ok = materialize_value(
 			ts,
 			value,
-			ast.expression_span(binop.lhs),
+			ast.span(binop.lhs),
 			coerced_type.(hir.Type) or_else nil,
 		)
 	case hir.Expression:
@@ -352,8 +434,16 @@ _eval_binop :: proc(
 	case ^resolver.Import:
 		diagnostics.emit(
 			.Symbol_Not_Operand,
-			binop.span,
+			ast.span(binop.lhs),
 			"this is an import, which is not a valid operand of %s",
+			common.BINARY_OP_STRINGS[binop.op],
+		)
+		return hir.Expression(poison(ts, binop.span))
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			ast.span(binop.lhs),
+			"this is a builtin, which is not a valid operand of %s",
 			common.BINARY_OP_STRINGS[binop.op],
 		)
 		return hir.Expression(poison(ts, binop.span))
@@ -373,8 +463,16 @@ _eval_binop :: proc(
 	case ^resolver.Import:
 		diagnostics.emit(
 			.Symbol_Not_Operand,
-			binop.span,
+			ast.span(binop.rhs),
 			"this is an import, which is not a valid operand of %s",
+			common.BINARY_OP_STRINGS[binop.op],
+		)
+		return hir.Expression(poison(ts, binop.span))
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			ast.span(binop.rhs),
+			"this is a builtin, which is not a valid operand of %s",
 			common.BINARY_OP_STRINGS[binop.op],
 		)
 		return hir.Expression(poison(ts, binop.span))
@@ -514,6 +612,13 @@ _eval_boolean_multiply :: proc(
 			.Symbol_Not_Operand,
 			nonbool_span,
 			"imports cannot participate in boolean multiplication",
+		)
+		return hir.Expression(poison(ts, whole_span))
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			nonbool_span,
+			"builtins cannot participate in boolean multiplication",
 		)
 		return hir.Expression(poison(ts, whole_span))
 	}
@@ -815,7 +920,7 @@ _try_decimal_binop :: proc(
 			return materialize_value(ts, value, span, dec_type)
 		case hir.Expression:
 			return value, true
-		case ^resolver.Import:
+		case ^resolver.Import, ^resolver.Builtin:
 			return nil, false
 		}
 		unreachable()

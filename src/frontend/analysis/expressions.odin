@@ -25,6 +25,7 @@ Eval_Result :: union {
 	Comptime_Value,
 	hir.Expression,
 	^resolver.Import,
+	^resolver.Builtin,
 }
 
 INT64_DECIMAL_DIGITS :: 18
@@ -92,6 +93,13 @@ build_expr :: proc(
 		return result, true
 	case ^resolver.Import:
 		diagnostics.emit(.Symbol_Not_Value, ast.span(expr), "imports are not valid as values")
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Symbol_Not_Value,
+			ast.span(expr),
+			"%ss are not valid as values",
+			result.kind,
+		)
 	}
 
 	return nil, false
@@ -253,6 +261,8 @@ evaluate :: proc(
 				node.span,
 				"this is an import, which is not a valid value",
 			)
+		case ^resolver.Builtin:
+			panic("TODO: reinterpret unit as (builtin")
 		}
 
 		return hir.Expression(poison(ts, node.span))
@@ -382,10 +392,9 @@ _eval_symbol :: proc(
 			if prim, ok := _primitive_type(resolved); ok {
 				return hir.Expression(hir.Type(prim))
 			}
-			panic("could not resolve primitive type")
-		case .Parametric_Type:
-		case .Variable:
-		case .Function:
+			fmt.panicf("could not resolve primitive type: %s", resolved.name)
+		case .Parametric_Type, .Variable, .Callable:
+			return resolved
 		case .Annotation:
 			diag := diagnostics.emit(
 				.Symbol_Not_Value,
@@ -554,6 +563,15 @@ _eval_field_access :: proc(
 				)
 			}
 		}
+
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Unresolved_Name,
+			node.field.span,
+			"'%s' is not a defined symbol of builtin '%s'",
+			node.field.id,
+			base.name,
+		)
 	}
 
 	return hir.Expression(poison(ts, node.span))
@@ -575,24 +593,76 @@ _eval_index_expr :: proc(
 		all_ok: bool,
 	) {
 		all_ok = true
+
+		concrete_dims_count := 0
+		first_spread: ^ast.Dimension_Spread
+
+		for arg, i in src {
+			if spread, is_spread := arg.(^ast.Dimension_Spread); is_spread {
+				if first_spread == nil {
+					first_spread = spread
+				} else {
+					diag := diagnostics.emit(
+						.Invalid_Dimension_Spread,
+						spread.span,
+						"dimension spreads are only allowed once in an index expression",
+					)
+					diagnostics.reference(
+						diag,
+						first_spread.span,
+						"a dimension spread was previously encountered here",
+					)
+					return nil, 0, false
+				}
+			} else {
+				concrete_dims_count += 1
+			}
+		}
+
+
+		if concrete_dims_count > num_dimensions {
+			diag := diagnostics.emit(
+				.Index_Dimension_Mismatch,
+				common.merge_spans(ast.span(src[0]), ast.span(src[len(src) - 1])),
+				"too many index arguments were given here",
+			)
+			diagnostics.note(
+				diag,
+				"expected %d arguments, got %d",
+				num_dimensions,
+				concrete_dims_count,
+				label = "detail",
+				disposition = .Negative,
+			)
+			return nil, 0, false
+		} else if first_spread == nil && concrete_dims_count < num_dimensions {
+			diag := diagnostics.emit(
+				.Index_Dimension_Mismatch,
+				common.merge_spans(ast.span(src[0]), ast.span(src[len(src) - 1])),
+				"not enough index arguments were given here",
+			)
+			diagnostics.note(
+				diag,
+				"expected %d arguments, got %d",
+				num_dimensions,
+				concrete_dims_count,
+				label = "detail",
+				disposition = .Negative,
+			)
+			return nil, 0, false
+		}
+
 		result = make([]hir.Index_Argument, num_dimensions, ts.output.allocator)
 
-		too_big := false
-
 		dest_idx := 0
-		spread_seen_at := -1
 		for src_arg_raw, src_idx in src {
-			if dest_idx >= num_dimensions {
-				too_big = true
-				break
-			}
-
 			switch src_arg in src_arg_raw {
 			case ast.Expression:
 				// FIXME: this should permit all integer types via implicit conversion
 				arg, ok := build_expr(ts, src_arg, scope, hir.Primitive_Type.Int)
 				all_ok &&= ok
 				result[dest_idx] = arg
+				dest_idx += 1
 
 			case ^ast.Index_Slice:
 				arg := new(hir.Index_Slice, ts.output.allocator)
@@ -618,79 +688,27 @@ _eval_index_expr :: proc(
 
 				result[dest_idx] = arg
 				slice_count += 1
+				dest_idx += 1
 
 			case ^ast.Dimension_Spread:
-				if spread_seen_at < 0 {
-					spread_seen_at = src_idx
-					spread_size := num_dimensions - (len(src) - 1)
+				// Already established:
+				// - this is the only spread in the entire expression
+				// - there are not too many index arguments
+				spread_size := num_dimensions - concrete_dims_count
 
-					if spread_size < 0 {
-						too_big = true
-					}
-
-					fmt.println(num_dimensions, len(src), src_idx, spread_size)
-
-					if spread_size > 0 {
-						for offset in 0 ..< spread_size {
-							arg := new(hir.Index_Slice, ts.output.allocator)
-							arg^ = {
-								span = src_arg.span,
-								step = materialize_primitive(ts, 1, src_arg.span),
-							}
-							result[dest_idx] = arg
-							dest_idx += 1
+				if spread_size > 0 {
+					for _ in 0 ..< spread_size {
+						arg := new(hir.Index_Slice, ts.output.allocator)
+						arg^ = {
+							span = src_arg.span,
+							step = materialize_primitive(ts, 1, src_arg.span),
 						}
+						result[dest_idx] = arg
+						dest_idx += 1
 					}
-					slice_count += spread_size
-				} else {
-					diag := diagnostics.emit(
-						.Invalid_Dimension_Spread,
-						src_arg.span,
-						"dimension spreads are only allowed once in an index expression",
-					)
-					diagnostics.reference(
-						diag,
-						src[spread_seen_at].(^ast.Dimension_Spread).span,
-						"a dimension spread was previously encountered here",
-					)
-					all_ok = false
 				}
+				slice_count += spread_size
 			}
-			dest_idx += 1
-		}
-
-		// FIXME: the counting here might be off if there are two or more * spreads,
-		// leading to multiple contradictory diagnostics
-		// this could be fixed by scanning for dimension spreads beforehand
-
-		if too_big {
-			diag := diagnostics.emit(
-				.Index_Dimension_Mismatch,
-				common.merge_spans(ast.span(src[0]), ast.span(src[len(src) - 1])),
-				"too many index arguments were given here",
-			)
-			diagnostics.note(
-				diag,
-				"expected %d arguments, got %d",
-				num_dimensions,
-				len(src) - int(spread_seen_at >= 0),
-				label = "detail",
-				disposition = .Negative,
-			)
-		} else if spread_seen_at < 0 && len(src) < num_dimensions {
-			diag := diagnostics.emit(
-				.Index_Dimension_Mismatch,
-				common.merge_spans(ast.span(src[0]), ast.span(src[len(src) - 1])),
-				"not enough index arguments were given here",
-			)
-			diagnostics.note(
-				diag,
-				"expected %d arguments, got %d",
-				num_dimensions,
-				len(src) - int(spread_seen_at >= 0),
-				label = "detail",
-				disposition = .Negative,
-			)
 		}
 
 		return
@@ -716,7 +734,7 @@ _eval_index_expr :: proc(
 					span       = node.span,
 					collection = collection,
 					args       = args,
-					type       = hir.Primitive_Type.Byte, // or should this be Rune ?
+					type       = hir.Primitive_Type.Byte if slice_count == 0 else hir.Primitive_Type.String, // or should this be Rune ?
 				}
 				return idx_expr
 			}
@@ -876,8 +894,17 @@ _eval_index_expr :: proc(
 			ind.unit = unit
 			return hir.Expression(ind)
 		}
+
 	case ^resolver.Import:
 		diagnostics.emit(.Invalid_Index_Of, ast.span(node.collection), "you cannot index imports")
+
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Invalid_Index_Of,
+			ast.span(node.collection),
+			"you cannot index builtin '%s'",
+			collection.name,
+		)
 	}
 
 	return hir.Expression(poison(ts, node.span))
@@ -901,6 +928,17 @@ _eval_callish_expr :: proc(
 		}
 	case ^resolver.Import:
 		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "imports are not callable")
+		return poison(ts, callish.span)
+	case ^resolver.Builtin:
+		if callee.kind == .Callable {
+			panic("TODO: callable builtin")
+		}
+		diagnostics.emit(
+			.Not_Callable,
+			ast.span(callish.callee),
+			"builtin '%s' is not callable",
+			callee.name,
+		)
 		return poison(ts, callish.span)
 	}
 
@@ -952,7 +990,7 @@ _eval_callish_expr :: proc(
 				}
 			case hir.Expression:
 				arg = value
-			case ^resolver.Import:
+			case ^resolver.Import, ^resolver.Builtin:
 				panic("unreachable")
 			}
 			_, unit, _ := hir.type_and_unit(arg)
@@ -978,84 +1016,10 @@ _type_and_unit :: proc(er: Eval_Result) -> (Comptime_Type, hir.Realized_Unit, bo
 		return er.type, er.unit, true
 	case hir.Expression:
 		return hir.type_and_unit(er)
-	case ^resolver.Import:
+	case ^resolver.Import, ^resolver.Builtin:
 	}
 
 	return nil, nil, false
-}
-
-_eval_unary :: proc(
-	ts: ^Translation_State,
-	unary: ^ast.Unary_Expr,
-	scope: resolver.Scope,
-	type_hint: hir.Type = nil,
-) -> Eval_Result {
-	expr := evaluate(ts, unary.expr, scope)
-
-	assert(expr != nil)
-	if poison, is_poison := util.chain_extract(expr, hir.Expression, ^hir.Poison); is_poison {
-		poison.span = unary.span
-		return hir.Expression(poison)
-	}
-
-	type, unit, has_value := _type_and_unit(expr)
-
-	if !has_value {
-		diagnostics.emit(
-			.Expected_Single_Value,
-			ast.span(unary.expr),
-			"this expression does not return a value",
-		)
-		return hir.Expression(poison(ts, unary.span))
-	}
-
-	op_compat := OP_CATEGORY_DEFS[_op_category_of(type)]
-	if unary.op not_in op_compat.supported_unops {
-		diag := diagnostics.emit(
-			.Unop_Not_Defined,
-			unary.span,
-			"operator %s is not supported for type %s",
-			common.UNARY_OP_STRINGS[unary.op],
-			type,
-		)
-		if op_compat.unop_diagnostics != nil {
-			op_compat.unop_diagnostics(diag, unary.op)
-		}
-		return hir.Expression(poison(ts, unary.span))
-	}
-
-	switch expr in expr {
-	case Comptime_Value:
-		return Comptime_Value {
-			value = _comptime_unop(unary.op, expr.value, ts.output.allocator),
-			type = type,
-			unit = unit,
-		}
-	case hir.Expression:
-		inferred_type, inferred := infer_type(type, unary.span)
-		if !inferred {
-			return hir.Expression(poison(ts, unary.span))
-		}
-		result := new(hir.Unary_Expr, ts.output.allocator)
-		result^ = {
-			span = unary.span,
-			op   = unary.op,
-			expr = expr,
-			type = inferred_type,
-			unit = unit,
-		}
-		return hir.Expression(result)
-	case ^resolver.Import:
-		diagnostics.emit(
-			.Symbol_Not_Operand,
-			unary.span,
-			"this is an import, which is not a valid operand of unary %s",
-			common.UNARY_OP_STRINGS[unary.op],
-		)
-		return hir.Expression(poison(ts, unary.span))
-	}
-
-	unreachable()
 }
 
 _primitive_zero :: proc(type: Comptime_Type) -> common.Primitive_Value {

@@ -93,6 +93,34 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			panic("TODO: fields of pointers")
 		}
 
+	case ^hir.Index_Expr:
+		collection := _lower_expression(fb, node.collection)
+		assert(len(node.args) == 1, "TODO: multidimensional index exprs")
+
+		switch raw_arg in node.args[0] {
+		case hir.Expression:
+			switch arg in _lower_expression(fb, raw_arg) {
+			case mir.Constant:
+				panic("cannot take a field of a MIR constant")
+			case mir.Temp:
+				return mir.Index_Of{base = arg, elem = arg}
+			case mir.Local_Var:
+				return mir.Index_Of{base = arg, elem = arg}
+			case mir.Global_Var:
+				return mir.Index_Of{base = arg, elem = arg}
+			case mir.Parameter:
+				return mir.Index_Of{base = arg, elem = arg}
+			case mir.Field_Of:
+				panic("TODO: index of fields")
+			case mir.Index_Of:
+				panic("TODO: index of indices")
+			case mir.Dereferenced:
+				panic("TODO: index of pointers")
+			}
+		case ^hir.Index_Slice:
+			panic("TODO: index slicing")
+		}
+
 	case ^hir.Enum_Value:
 	case ^hir.Move_Expr:
 		// TODO: this factors into escape analysis, but that's it
@@ -127,7 +155,6 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 	case ^hir.Address_Of_Expr:
 	case ^hir.Dereference_Expr:
 	case ^hir.Unit_Conversion_Expr:
-	case ^hir.Index_Expr:
 	case ^hir.Static_Func_Expr:
 	case hir.Type:
 	case ^hir.Poison:

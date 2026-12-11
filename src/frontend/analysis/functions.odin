@@ -323,13 +323,17 @@ _arg_list :: proc(
 		}
 
 		has_value := false
-		#partial switch value in value {
+		switch value in value {
 		case hir.Expression:
 			has_value = hir.has_value(value)
 		case Comptime_Value:
 			has_value = true
 		case ^resolver.Import:
 			diagnostics.emit(.Symbol_Not_Argument, arg.span, "imports are not valid as arguments")
+			ok = false
+			continue
+		case ^resolver.Builtin:
+			diagnostics.emit(.Symbol_Not_Argument, arg.span, "builtins are not valid as arguments")
 			ok = false
 			continue
 		}
@@ -477,8 +481,8 @@ _build_func_call :: proc(
 			value_ok: bool
 			actual_type, actual_unit, value_ok = hir.type_and_unit(value)
 			assert(value_ok)
-		case ^resolver.Import:
-			panic("unreachable")
+		case ^resolver.Import, ^resolver.Builtin:
+			unreachable()
 		}
 		if !_type_implicitly_converts(expected.type, actual_type) {
 			diagnostics.emit(

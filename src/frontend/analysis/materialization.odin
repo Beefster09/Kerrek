@@ -50,10 +50,23 @@ materialize_value :: proc(
 	}
 
 	if real_type == nil {
-		return _fail(ts, real_type, span)
+		diagnostics.emit(
+			.Cannot_Materialize_Value,
+			span,
+			"the type of this value cannot be determined",
+			real_type,
+		)
+		return poison(ts, span), false
 	}
 	if !_type_implicitly_converts(real_type, value.type) {
-		return _fail(ts, real_type, span)
+		diagnostics.emit(
+			.Cannot_Materialize_Value,
+			span,
+			"cannot implicitly convert %s to %s",
+			value.type,
+			real_type,
+		)
+		return poison(ts, span), false
 	}
 
 	real_value: hir.Value
@@ -61,7 +74,13 @@ materialize_value :: proc(
 
 	case Untyped_Nil:
 		if !is_nilable(real_type) {
-			return _fail(ts, real_type, span)
+			diagnostics.emit(
+				.Cannot_Materialize_Value,
+				span,
+				"%s is not a nilable type",
+				real_type,
+			)
+			return poison(ts, span), false
 		}
 		real_value = hir.Nil_Of {
 			type = real_type,
@@ -69,7 +88,13 @@ materialize_value :: proc(
 
 	case Untyped_Zero:
 		if !is_zeroable(real_type) {
-			return _fail(ts, real_type, span)
+			diagnostics.emit(
+				.Cannot_Materialize_Value,
+				span,
+				"%s is not a zeroable type",
+				real_type,
+			)
+			return poison(ts, span), false
 		}
 		real_value = hir.Zero_Of {
 			type = real_type,

@@ -357,14 +357,22 @@ _type_implicitly_converts :: proc(dest: Comptime_Type, src: Comptime_Type) -> bo
 }
 
 _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
+	if flex.affinity == .Any_Zero {
+		return is_zeroable(to)
+	}
+	if flex.affinity == .Nil {
+		return is_nilable(to)
+	}
+
 	switch dest in to {
 	case Flexible_Type:
 		if flex.affinity == dest.affinity {
 			return true
 		}
+
 		switch dest.affinity {
 		case .Nil, .Any_Zero:
-			return false
+			unreachable()
 		case .Integer:
 			#partial switch flex.affinity {
 			case .Unsigned_Integer, .Any_Zero:
@@ -372,15 +380,17 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 			}
 		case .Decimal, .Binary_Float:
 			#partial switch flex.affinity {
-			case .Unsigned_Integer, .Integer, .Rational, .Any_Zero:
+			case .Unsigned_Integer, .Integer, .Rational:
 				return true
 			}
 		case .Rational:
 			switch flex.affinity {
-			case .Unsigned_Integer, .Integer, .Decimal, .Binary_Float, .Rational, .Any_Zero:
+			case .Unsigned_Integer, .Integer, .Decimal, .Binary_Float, .Rational:
 				return true
-			case .Nil, .Boolean, .String, .Rune, .Byte:
+			case .Boolean, .String, .Rune, .Byte:
 				return false
+			case .Nil, .Any_Zero:
+				unreachable()
 			}
 		case .Byte:
 			#partial switch flex.affinity {
@@ -394,16 +404,18 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 		#partial switch concrete in dest {
 		case hir.Fixed_Decimal:
 			switch flex.affinity {
-			case .Unsigned_Integer, .Integer, .Decimal, .Rational, .Any_Zero:
+			case .Unsigned_Integer, .Integer, .Decimal, .Rational:
 				return true
-			case .Nil, .Binary_Float, .Boolean, .String, .Rune, .Byte:
+			case .Binary_Float, .Boolean, .String, .Rune, .Byte:
 				return false
+			case .Nil, .Any_Zero:
+				unreachable()
 			}
 
 		case hir.Primitive_Type:
 			switch flex.affinity {
-			case .Any_Zero:
-				return is_zeroable(dest)
+			case .Any_Zero, .Nil:
+				unreachable()
 			case .Unsigned_Integer, .Integer:
 				switch concrete {
 				case .Int,
@@ -451,8 +463,6 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 				return concrete == .Rune || concrete == .Byte || concrete == .Any
 			case .Byte:
 				return concrete == .Byte || concrete == .Any
-			case .Nil:
-				return concrete == .RawPtr
 			}
 		}
 	}

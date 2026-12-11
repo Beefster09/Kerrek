@@ -14,7 +14,7 @@ Builtin_Kind :: enum {
 	Primitive_Type,
 	Parametric_Type,
 	Variable,
-	Function,
+	Callable,
 	Annotation,
 }
 
@@ -46,7 +46,8 @@ BUILTIN_NAMESPACE_PACKAGES := [Builtin_Namespace]struct {
 // keeps them deterministic without requiring each builtin to maintain its own
 // ID, and makes adding a builtin unable to collide with an existing ID.
 BUILTINS := [?]Builtin {
-	// Types.
+	// = <prelude> =
+	// Core Types
 	{name = "Int", kind = .Primitive_Type},
 	{name = "Int128", kind = .Primitive_Type},
 	{name = "Int64", kind = .Primitive_Type},
@@ -69,24 +70,24 @@ BUILTINS := [?]Builtin {
 	{name = "AnyDecimal", kind = .Primitive_Type}, // prob will go in RTTI eventually...
 	{name = "TypeID", kind = .Primitive_Type, namespace = .RTTI},
 	{name = "Any", kind = .Primitive_Type, namespace = .RTTI},
-	{name = "RawPtr", kind = .Primitive_Type, namespace = .Unsafe},
-	{name = "Pointer", kind = .Parametric_Type, namespace = .Unsafe},
-	// Annotations.
+
+	// Annotations
 	{name = "doc", kind = .Annotation},
 	{name = "backing", kind = .Annotation},
 	{name = "deprecated", kind = .Annotation},
 	{name = "pure", kind = .Annotation},
 	{name = "layout", kind = .Annotation},
-	// Functions.
-	{name = "len", kind = .Function},
-	{name = "cap", kind = .Function},
-	{name = "append", kind = .Function},
-	{name = "owned_shallow_clone", kind = .Function},
-	{name = "owned_deep_clone", kind = .Function},
-	{name = "shared_shallow_clone", kind = .Function},
-	{name = "shared_deep_clone", kind = .Function},
 
-	// CLib
+	// Functions
+	{name = "abs", kind = .Callable},
+
+	// = core::unsafe =
+	{namespace = .Unsafe, name = "RawPtr", kind = .Primitive_Type},
+	{namespace = .Unsafe, name = "Pointer", kind = .Parametric_Type},
+	{namespace = .Unsafe, name = "ptr_cast", kind = .Callable},
+	{namespace = .Unsafe, name = "transmute", kind = .Callable},
+
+	// = clib =
 	{namespace = .CLib, name = "stdout", kind = .Variable},
 	{namespace = .CLib, name = "stderr", kind = .Variable},
 	{namespace = .CLib, name = "stdin", kind = .Variable},
