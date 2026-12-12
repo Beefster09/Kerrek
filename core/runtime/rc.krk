@@ -1,0 +1,5 @@
+import core::bootstrap/clib;
+import core::unsafe;
+
+
+\\ TODO: figure out how atomics will work

@@ -100,7 +100,7 @@ Pointer_Type :: struct {
 
 Tagged_Type :: struct {
 	base: Type,
-	tags: []Symbol_ID,
+	tags: []^Fact,
 }
 
 Func_Type :: struct {

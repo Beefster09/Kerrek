@@ -278,6 +278,13 @@ Cast_Expr :: struct {
 	using _: _Expr_Header,
 	expr:    Expression,
 	to:      Type,
+	kind:    Cast_Kind,
+}
+
+Cast_Kind :: enum {
+	Conversion,
+	Transmute, // unsafe.transmute(type, value) - reinterpret the bits of the value as if they were a different type
+	Pointer, // unsafe.ptr_cast(type, value) - treat the pointer as if it is pointing to a different type
 }
 
 Unit_Conversion_Expr :: struct {

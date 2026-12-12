@@ -13,6 +13,7 @@ contexts:
       push: line_comment
     - match: '\b(import)\b'
       scope: keyword.import.kerrek
+      push: import_statement
     - match: '\b(if|else|while|where)\b'
       scope: keyword.control.conditional.kerrek
     - match: '\b(loop|step|in|continue|break|return|fail|recover|defer|with)\b'
@@ -43,7 +44,9 @@ contexts:
       scope: keyword.other.kerrek
     - match: '\b(Int(128|64|32|16|8)?|UInt(128|64|32|16|8)|Real(64|32|16)|(Any)?Decimal|Byte|Boolean|String|Rune)\b'
       scope: storage.type.primitive.kerrek
-    - match: '`\S+`|\b[\w_]+\b'
+    - match: '\b_\b'
+      scope: variable.language
+    - match: &ident '`\S+`|\b[A-Za-z_][A-Za-z0-9_]*\b'
       scope: identifier.kerrek
     - match: '"""'
       scope: punctuation.definition.string.begin.kerrek
@@ -74,7 +77,7 @@ contexts:
     - match: '='
       scope: keyword.operator.assignment.kerrek
     - match: '\.{2}[<=]?'
-      scope: keyword.operator.slicing.kerrek
+      scope: keyword.operator.range.kerrek
     - match: '(\||\:|\,|->)'
       scope: punctuation.separator.kerrek
     - match: '\.'
@@ -83,6 +86,11 @@ contexts:
       scope: keyword.operator.arithmetic.kerrek
     - match: '(==|!=|>|>=|<|<=)'
       scope: keyword.operator.logical.kerrek
+    - match: '(@)\s*(`\S+`|\b[A-Za-z_][A-Za-z0-9_]*\b(?:\.`\S+`|\b[A-Za-z_][A-Za-z0-9_]*\b)*)'
+      scope: meta.annotation.kerrek
+      captures:
+        1: punctuation.definition.annotation.kerrek
+        2: variable.annotation.kerrek
 
   line_comment:
     - meta_scope: comment.line.kerrek
@@ -129,4 +137,21 @@ contexts:
       scope: invalid.illegal.escape.kerrek
     - match: '\n'
       scope: invalid.newline.kerrek
+      pop: true
+
+  import_statement:
+    - meta_scope: meta.import.kerrek
+    - match: '(\w+)\s*=\s*(?:(\w+)\s*::|\./|(?:\.\./)+|/)((?:\s*\w+\s*/\s*)*\s*\w+)'
+      scope: meta.import.path.kerrek
+      captures:
+        1: entity.name.namespace.kerrek
+        2: support.import.collection.kerrek
+        3: support.import.path.kerrek
+    - match: '(?:(\w+)\s*::|\./|(?:\.\./)+|/)((?:\s*\w+\s*/\s*)*\s*(\w+))'
+      scope: meta.import.path.kerrek
+      captures:
+        1: support.import.collection.kerrek
+        2: support.import.path.kerrek
+        3: entity.name.namespace.kerrek
+    - match: ';'
       pop: true

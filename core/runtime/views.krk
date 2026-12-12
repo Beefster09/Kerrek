@@ -1,7 +1,7 @@
 import core::bootstrap/clib;
 import core::unsafe;
 
-struct RawSlice {
+struct RawView1 {
 	data: unsafe.RawPtr;
 	size: UInt64;
 	stride: Int64;
@@ -9,20 +9,37 @@ struct RawSlice {
 
 \\ TODO: RawView(N: Int)
 
-func raw_view1_create(count: UInt64, elem_size: UInt64) -> RawSlice {
-	let result: RawSlice = ...;
+func raw_view1_create(count: UInt64, elem_size: UInt64) -> RawView1 {
+	let result: RawView1 = ...;
 	result.data = clib.calloc(count, elem_size);
 	result.size = count;
 	result.stride = Int64(elem_size);
 	return result;
 }
 
-func raw_view1_index(slice: RawSlice, index: Int) -> unsafe.RawPtr {
-	\\ TODO: bounds-checking
-	return unsafe.ptr_add(slice.data, index * slice.stride);
+func raw_view1_destroy(slice: RawView1) {
+	clib.free(slice.data);
 }
 
-func raw_view1_slice(slice: RawSlice, start: Int, end: Int, by: Int) -> RawSlice {
+func raw_view1_index(slice: RawView1, index: Int) -> unsafe.RawPtr {
+	\\ TODO: bounds-checking
+	return unsafe.ptr_add(slice.data, index, slice.stride);
+}
+
+func raw_view1_slice(slice: RawView1, start: Int, end: Int, by: Int) -> RawView1 {
 	\\ TODO: bounds checks
-	let new_len = end - start // abs(by);
+	let result: RawView1 = ...;
+	if by > 0 {
+		result.data = unsafe.ptr_add(slice.data, start, slice.stride);
+		result.size = UInt64((end - start) // by);
+		result.stride = slice.stride * Int64(by);
+	} else if by < 0 {
+		result.data = unsafe.ptr_add(slice.data, end + by - 1, slice.stride);
+		result.size = UInt64((end - start) // -by);
+		result.stride = slice.stride * Int64(by);
+	} else {
+		\\ panic()
+		return zero;
+	}
+	return result;
 }

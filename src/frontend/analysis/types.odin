@@ -218,26 +218,14 @@ build_type :: proc(
 			return nil, false
 		}
 
-		tags := make([]hir.Symbol_ID, len(node.tags), ts.output.allocator)
+		tags := make([]^hir.Fact, len(node.tags), ts.output.allocator)
 		for tag, index in node.tags {
 			symbol := resolve(ts, scope, tag)
 			if symbol == nil {
 				return nil, false
 			}
 
-			if header := resolver.symbol_header(symbol); header != nil {
-				tags[index] = header.id
-			} else if builtin, is_builtin := symbol.(^resolver.Builtin); is_builtin {
-				tags[index] = builtin.id
-			} else {
-				diagnostics.emit(
-					.Invalid_Type_Tag,
-					tag.span,
-					"'%s' cannot be used as a type tag",
-					tag,
-				)
-				return nil, false
-			}
+			panic("TODO: tagged type")
 		}
 
 		tagged := new(hir.Tagged_Type, ts.output.allocator)
@@ -254,50 +242,50 @@ build_type :: proc(
 }
 
 _primitive_type :: proc(builtin: ^resolver.Builtin) -> (hir.Primitive_Type, bool) {
-	switch builtin.name {
-	case "Int":
+	#partial switch builtin.id {
+	case .Int:
 		return .Int, true
-	case "Int128":
+	case .Int128:
 		return .Int128, true
-	case "Int64":
+	case .Int64:
 		return .Int64, true
-	case "Int32":
+	case .Int32:
 		return .Int32, true
-	case "Int16":
+	case .Int16:
 		return .Int16, true
-	case "Int8":
+	case .Int8:
 		return .Int8, true
-	case "UInt128":
+	case .UInt128:
 		return .UInt128, true
-	case "UInt64":
+	case .UInt64:
 		return .UInt64, true
-	case "UInt32":
+	case .UInt32:
 		return .UInt32, true
-	case "UInt16":
+	case .UInt16:
 		return .UInt16, true
-	case "UInt8":
+	case .UInt8:
 		return .UInt8, true
-	case "Real64":
+	case .Real64:
 		return .Real64, true
-	case "Real32":
+	case .Real32:
 		return .Real32, true
-	case "Real16":
+	case .Real16:
 		return .Real16, true
-	case "Boolean":
+	case .Boolean:
 		return .Boolean, true
-	case "String":
+	case .String:
 		return .String, true
-	case "Rune":
+	case .Rune:
 		return .Rune, true
-	case "Byte":
+	case .Byte:
 		return .Byte, true
-	case "RawPtr":
+	case .RawPtr:
 		return .RawPtr, true
-	case "Any":
+	case .Any:
 		return .Any, true
-	case "AnyDecimal":
+	case .AnyDecimal:
 		return .AnyDecimal, true
-	case "TypeID":
+	case .TypeID:
 		return .TypeID, true
 	}
 
@@ -416,6 +404,34 @@ _build_parametric_builtin_type :: proc(
 	}
 
 	fmt.panicf("Builtin parametric type '%s' not implemented", builtin.name)
+}
+
+_eval_cast :: proc(
+	ts: ^Translation_State,
+	type: hir.Type,
+	operand: Eval_Result,
+	full_span, value_span: common.Span,
+	kind: hir.Cast_Kind = .Conversion,
+) -> hir.Expression {
+	switch value in operand {
+	case Comptime_Value:
+		return materialize_value(ts, value, value_span, type) or_else poison(ts, full_span)
+	case hir.Expression:
+		_, unit, _ := hir.type_and_unit(value)
+		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
+		cast_expr^ = {
+			span = full_span,
+			expr = value,
+			to   = type,
+			type = type,
+			unit = unit,
+			kind = kind,
+		}
+		return cast_expr
+	case ^resolver.Import, ^resolver.Builtin:
+		fmt.panicf("you should not call _eval_cast on a %T", reflect.get_union_variant(value))
+	}
+	return poison(ts, full_span)
 }
 
 underlying_type :: proc(t: Comptime_Type) -> Comptime_Type {

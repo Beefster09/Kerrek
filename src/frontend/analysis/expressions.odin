@@ -280,7 +280,13 @@ evaluate :: proc(
 	case ^ast.Dereference_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Cast_Expr:
-		return _not_implemented(ts, node)
+		type, type_ok := build_type(ts, node.to, scope)
+		if !type_ok {
+			return hir.Expression(poison(ts, node.span))
+		}
+		value := evaluate(ts, node.expr, scope, type)
+
+		return _eval_cast(ts, type, value, node.span, ast.span(node.expr))
 	case ^ast.Unit_Conversion_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Type_Expr_Expr:
@@ -920,18 +926,18 @@ _eval_callish_expr :: proc(
 	switch callee in evaluated_callee {
 	case Comptime_Value:
 		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "cannot call a %s", callee.type)
-		return poison(ts, callish.span)
 	case hir.Expression:
 		if c, is_poison := callee.(^hir.Poison); is_poison {
 			c.span = callish.span
 			return c
 		}
+		return _eval_normal_call(ts, callish, callee, scope)
 	case ^resolver.Import:
 		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "imports are not callable")
 		return poison(ts, callish.span)
 	case ^resolver.Builtin:
 		if callee.kind == .Callable {
-			panic("TODO: callable builtin")
+			return _eval_intrinsic_call(ts, callish, callee, scope)
 		}
 		diagnostics.emit(
 			.Not_Callable,
@@ -939,10 +945,17 @@ _eval_callish_expr :: proc(
 			"builtin '%s' is not callable",
 			callee.name,
 		)
-		return poison(ts, callish.span)
 	}
 
-	callee := evaluated_callee.(hir.Expression)
+	return poison(ts, callish.span)
+}
+
+_eval_normal_call :: proc(
+	ts: ^Translation_State,
+	callish: ^ast.Callish_Expr,
+	callee: hir.Expression,
+	scope: resolver.Scope,
+) -> hir.Expression {
 	type, _, ok := hir.type_and_unit(callee)
 
 	if !ok {
@@ -981,28 +994,14 @@ _eval_callish_expr :: proc(
 				)
 				return poison(ts, callish.span)
 			}
-			arg: hir.Expression
-			switch value in arg_exprs[0].value {
-			case Comptime_Value:
-				arg, ok = materialize_value(ts, value, arg_exprs[0].span)
-				if !ok {
-					return poison(ts, callish.span)
-				}
-			case hir.Expression:
-				arg = value
-			case ^resolver.Import, ^resolver.Builtin:
-				panic("unreachable")
-			}
-			_, unit, _ := hir.type_and_unit(arg)
-			cast_expr := new(hir.Cast_Expr, ts.output.allocator)
-			cast_expr^ = {
-				span = callish.span,
-				expr = arg,
-				to   = comptime_known_type,
-				type = comptime_known_type,
-				unit = unit,
-			}
-			return cast_expr
+
+			return _eval_cast(
+				ts,
+				comptime_known_type,
+				arg_exprs[0].value,
+				callish.span,
+				arg_exprs[0].span,
+			)
 		}
 	}
 

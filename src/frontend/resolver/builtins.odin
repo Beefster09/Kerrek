@@ -4,10 +4,49 @@ import "core:fmt"
 
 
 Builtin :: struct {
-	id:        Symbol_ID,
+	id:        Builtin_ID,
 	name:      Identifier,
 	kind:      Builtin_Kind,
 	namespace: Builtin_Namespace,
+}
+
+Builtin_ID :: enum {
+	Int = 1,
+	Int128,
+	Int64,
+	Int32,
+	Int16,
+	Int8,
+	UInt128,
+	UInt64,
+	UInt32,
+	UInt16,
+	UInt8,
+	Decimal,
+	Real64,
+	Real32,
+	Real16,
+	Boolean,
+	String,
+	Rune,
+	Byte,
+	AnyDecimal,
+	TypeID,
+	Any,
+	Anno_Doc,
+	Anno_Backing,
+	Anno_Deprecated,
+	Anno_Pure,
+	Anno_Layout,
+	Abs,
+	RawPtr,
+	Pointer,
+	PtrAdd,
+	PtrCast,
+	Transmute,
+	C_stdout,
+	C_stderr,
+	C_stdin,
 }
 
 Builtin_Kind :: enum {
@@ -28,8 +67,6 @@ Builtin_Namespace :: enum {
 }
 NOT_A_BUILTIN :: Builtin_Namespace(-1)
 
-FIRST_USER_SYMBOL_ID :: 10_000
-
 BUILTIN_NAMESPACE_PACKAGES := [Builtin_Namespace]struct {
 	path: string,
 	name: Identifier,
@@ -45,52 +82,53 @@ BUILTIN_NAMESPACE_PACKAGES := [Builtin_Namespace]struct {
 // Builtin symbol IDs are assigned from declaration order by initialize. This
 // keeps them deterministic without requiring each builtin to maintain its own
 // ID, and makes adding a builtin unable to collide with an existing ID.
-BUILTINS := [?]Builtin {
+BUILTINS := [Builtin_ID]Builtin {
 	// = <prelude> =
 	// Core Types
-	{name = "Int", kind = .Primitive_Type},
-	{name = "Int128", kind = .Primitive_Type},
-	{name = "Int64", kind = .Primitive_Type},
-	{name = "Int32", kind = .Primitive_Type},
-	{name = "Int16", kind = .Primitive_Type},
-	{name = "Int8", kind = .Primitive_Type},
-	{name = "UInt128", kind = .Primitive_Type},
-	{name = "UInt64", kind = .Primitive_Type},
-	{name = "UInt32", kind = .Primitive_Type},
-	{name = "UInt16", kind = .Primitive_Type},
-	{name = "UInt8", kind = .Primitive_Type},
-	{name = "Decimal", kind = .Parametric_Type},
-	{name = "Real64", kind = .Primitive_Type},
-	{name = "Real32", kind = .Primitive_Type},
-	{name = "Real16", kind = .Primitive_Type},
-	{name = "Boolean", kind = .Primitive_Type},
-	{name = "String", kind = .Primitive_Type},
-	{name = "Rune", kind = .Primitive_Type},
-	{name = "Byte", kind = .Primitive_Type},
-	{name = "AnyDecimal", kind = .Primitive_Type}, // prob will go in RTTI eventually...
-	{name = "TypeID", kind = .Primitive_Type, namespace = .RTTI},
-	{name = "Any", kind = .Primitive_Type, namespace = .RTTI},
+	.Int = {name = "Int", kind = .Primitive_Type},
+	.Int128 = {name = "Int128", kind = .Primitive_Type},
+	.Int64 = {name = "Int64", kind = .Primitive_Type},
+	.Int32 = {name = "Int32", kind = .Primitive_Type},
+	.Int16 = {name = "Int16", kind = .Primitive_Type},
+	.Int8 = {name = "Int8", kind = .Primitive_Type},
+	.UInt128 = {name = "UInt128", kind = .Primitive_Type},
+	.UInt64 = {name = "UInt64", kind = .Primitive_Type},
+	.UInt32 = {name = "UInt32", kind = .Primitive_Type},
+	.UInt16 = {name = "UInt16", kind = .Primitive_Type},
+	.UInt8 = {name = "UInt8", kind = .Primitive_Type},
+	.Decimal = {name = "Decimal", kind = .Parametric_Type},
+	.Real64 = {name = "Real64", kind = .Primitive_Type},
+	.Real32 = {name = "Real32", kind = .Primitive_Type},
+	.Real16 = {name = "Real16", kind = .Primitive_Type},
+	.Boolean = {name = "Boolean", kind = .Primitive_Type},
+	.String = {name = "String", kind = .Primitive_Type},
+	.Rune = {name = "Rune", kind = .Primitive_Type},
+	.Byte = {name = "Byte", kind = .Primitive_Type},
+	.AnyDecimal = {name = "AnyDecimal", kind = .Primitive_Type}, // prob will go in RTTI eventually...
+	.TypeID = {name = "TypeID", kind = .Primitive_Type, namespace = .RTTI},
+	.Any = {name = "Any", kind = .Primitive_Type, namespace = .RTTI},
 
 	// Annotations
-	{name = "doc", kind = .Annotation},
-	{name = "backing", kind = .Annotation},
-	{name = "deprecated", kind = .Annotation},
-	{name = "pure", kind = .Annotation},
-	{name = "layout", kind = .Annotation},
+	.Anno_Doc = {name = "doc", kind = .Annotation},
+	.Anno_Backing = {name = "backing", kind = .Annotation},
+	.Anno_Deprecated = {name = "deprecated", kind = .Annotation},
+	.Anno_Pure = {name = "pure", kind = .Annotation},
+	.Anno_Layout = {name = "layout", kind = .Annotation},
 
 	// Functions
-	{name = "abs", kind = .Callable},
+	.Abs = {name = "abs", kind = .Callable},
 
 	// = core::unsafe =
-	{namespace = .Unsafe, name = "RawPtr", kind = .Primitive_Type},
-	{namespace = .Unsafe, name = "Pointer", kind = .Parametric_Type},
-	{namespace = .Unsafe, name = "ptr_cast", kind = .Callable},
-	{namespace = .Unsafe, name = "transmute", kind = .Callable},
+	.RawPtr = {namespace = .Unsafe, name = "RawPtr", kind = .Primitive_Type},
+	.Pointer = {namespace = .Unsafe, name = "Pointer", kind = .Parametric_Type},
+	.PtrAdd = {namespace = .Unsafe, name = "ptr_add", kind = .Callable},
+	.PtrCast = {namespace = .Unsafe, name = "ptr_cast", kind = .Callable},
+	.Transmute = {namespace = .Unsafe, name = "transmute", kind = .Callable},
 
 	// = clib =
-	{namespace = .CLib, name = "stdout", kind = .Variable},
-	{namespace = .CLib, name = "stderr", kind = .Variable},
-	{namespace = .CLib, name = "stdin", kind = .Variable},
+	.C_stdout = {namespace = .CLib, name = "stdout", kind = .Variable},
+	.C_stderr = {namespace = .CLib, name = "stderr", kind = .Variable},
+	.C_stdin = {namespace = .CLib, name = "stdin", kind = .Variable},
 }
 
 _builtins: [Builtin_Namespace]map[Identifier]^Builtin
@@ -100,14 +138,8 @@ initialize :: proc() {
 		b = make(map[Identifier]^Builtin)
 	}
 
-	for &builtin, index in BUILTINS {
-		builtin.id = Symbol_ID(index + 1)
-		fmt.assertf(
-			builtin.id != 0 && builtin.id < FIRST_USER_SYMBOL_ID,
-			"builtin %q has symbol ID %d outside the builtin range",
-			builtin.name,
-			builtin.id,
-		)
+	for &builtin, id in BUILTINS {
+		builtin.id = id
 
 		fmt.assertf(
 			builtin.name not_in _builtins[builtin.namespace],

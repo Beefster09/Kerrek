@@ -98,6 +98,11 @@ build_block :: proc(
 					continue process_rhs
 				}
 
+				if _, is_poison := value.(^hir.Poison); is_poison {
+					rhs_ok = false
+					continue process_rhs
+				}
+
 				rhs_type, rhs_unit, rhs_type_ok := hir.type_and_unit(value)
 
 				if !rhs_type_ok {

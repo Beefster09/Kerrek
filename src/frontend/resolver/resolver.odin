@@ -18,6 +18,7 @@ import "../units"
 
 
 KERREK_FILE_EXTENSION :: ".krk"
+FIRST_USER_SYMBOL_ID :: 1
 
 Resolver :: struct {
 	project_root:     string,

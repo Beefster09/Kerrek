@@ -59,6 +59,7 @@ Symbol :: union {
 	^Interface_Impl,
 	^Enum_Type,
 	^Distinct_Type,
+	// ^Fact,
 }
 
 Type_Definition :: union {
@@ -107,6 +108,11 @@ Realized_Unit :: union {
 Indeterminate_Unit :: enum {
 	Flexible,
 	No_Unit,
+}
+
+Fact :: struct {
+	using _:     _Symbol_Header,
+	annotations: []^Annotation,
 }
 
 Capability :: struct {
