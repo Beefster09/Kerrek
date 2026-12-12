@@ -154,6 +154,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 	case ^hir.Unary_Expr:
 	case ^hir.Address_Of_Expr:
 	case ^hir.Dereference_Expr:
+	case ^hir.Ptr_Add_Expr:
 	case ^hir.Unit_Conversion_Expr:
 	case ^hir.Static_Func_Expr:
 	case hir.Type:

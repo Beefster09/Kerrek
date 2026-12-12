@@ -65,20 +65,94 @@ _eval_intrinsic_call :: proc(
 		}
 
 	case .PtrAdd:
-		if !_check_arity("ptr_add", callish.span, arg_exprs, 3) {
+		if !_check_arity("ptr_add", callish.span, arg_exprs, 2) {
 			return poison(ts, callish.span)
 		}
+
+		base, base_is_expr := arg_exprs[0].value.(hir.Expression)
+		base_type, base_unit, base_ok := hir.type_and_unit(base)
+
+		if !base_is_expr || !base_ok || !is_pointer(base_type) {
+			diag := diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[0].span,
+				"first argument of ptr_add must be a pointer",
+			)
+			if base_ok {
+				diagnostics.note(diag, "the type of this expression is %s", base_type)
+			}
+		}
+
+		offset, offset_is_expr := arg_exprs[1].value.(hir.Expression)
+		offset_type, _, offset_ok := hir.type_and_unit(offset)
+
+		if !offset_is_expr || !offset_ok || !is_integer(offset_type) {
+			diag := diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[1].span,
+				"second argument of ptr_add must be an integer",
+			)
+			if offset_ok {
+				diagnostics.note(diag, "the type of this expression is %s", offset_type)
+			}
+		}
+
+		ptr_add := new(hir.Ptr_Add_Expr, ts.output.allocator)
+		ptr_add^ = {
+			span   = callish.span,
+			ptr    = base,
+			offset = offset,
+			type   = base_type,
+			unit   = base_unit,
+		}
+		return ptr_add
 
 	case .PtrCast:
 		if !_check_arity("ptr_cast", callish.span, arg_exprs, 2) {
 			return poison(ts, callish.span)
 		}
 
+		new_type, type_ok := util.chain_extract(arg_exprs[0].value, hir.Expression, hir.Type)
+		if !type_ok || !is_pointer(new_type) {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[0].span,
+				"first argument of ptr_cast must be a pointer type",
+			)
+		}
+
+		ptr, ptr_is_expr := arg_exprs[1].value.(hir.Expression)
+		ptr_type, ptr_unit, ptr_ok := hir.type_and_unit(ptr)
+
+		if !ptr_is_expr || !ptr_ok || !is_pointer(ptr_type) {
+			diag := diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[1].span,
+				"second argument of ptr_cast must be a pointer",
+			)
+			if ptr_ok {
+				diagnostics.note(diag, "the type of this expression is %s", ptr_type)
+			}
+		}
+
+		return _eval_cast(ts, new_type, ptr, callish.span, hir.span(ptr), .Pointer)
+
 	case .Transmute:
 		if !_check_arity("transmute", callish.span, arg_exprs, 2) {
 			return poison(ts, callish.span)
 		}
 
+		new_type, type_ok := util.chain_extract(arg_exprs[0].value, hir.Expression, hir.Type)
+		if !type_ok || !is_pointer(new_type) {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[0].span,
+				"first argument of ptr_cast must be a pointer type",
+			)
+		}
+
+		// TODO: check that the new type is the same size as the value's type
+		_eval_cast(ts, new_type, arg_exprs[1].value, callish.span, arg_exprs[1].span, .Transmute)
 	}
 
 	fmt.panicf(

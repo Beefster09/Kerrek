@@ -522,6 +522,13 @@ _is_writable_here :: proc(
 			"address expressions are not assignable",
 		)
 		return false
+	case ^hir.Ptr_Add_Expr:
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			node.span,
+			"pointer arithmetic is not assignable",
+		)
+		return false
 	case ^hir.Cast_Expr:
 		diagnostics.emit(
 			.Invalid_Assign_Destination,

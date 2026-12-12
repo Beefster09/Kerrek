@@ -259,6 +259,8 @@ _poisoned_expression :: proc(expr: hir.Expression) -> bool {
 		return _poisoned_expression(node.expr)
 	case ^hir.Dereference_Expr:
 		return _poisoned_expression(node.expr)
+	case ^hir.Ptr_Add_Expr:
+		return _poisoned_expression(node.ptr) || _poisoned_expression(node.offset)
 	case ^hir.Cast_Expr:
 		return _poisoned_expression(node.expr)
 	case ^hir.Unit_Conversion_Expr:

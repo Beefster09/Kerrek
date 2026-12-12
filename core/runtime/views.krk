@@ -23,18 +23,18 @@ func raw_view1_destroy(slice: RawView1) {
 
 func raw_view1_index(slice: RawView1, index: Int) -> unsafe.RawPtr {
 	\\ TODO: bounds-checking
-	return unsafe.ptr_add(slice.data, index, slice.stride);
+	return unsafe.ptr_add(slice.data, Int64(index) * slice.stride);
 }
 
 func raw_view1_slice(slice: RawView1, start: Int, end: Int, by: Int) -> RawView1 {
 	\\ TODO: bounds checks
 	let result: RawView1 = ...;
 	if by > 0 {
-		result.data = unsafe.ptr_add(slice.data, start, slice.stride);
+		result.data = unsafe.ptr_add(slice.data, Int64(start) * slice.stride);
 		result.size = UInt64((end - start) // by);
 		result.stride = slice.stride * Int64(by);
 	} else if by < 0 {
-		result.data = unsafe.ptr_add(slice.data, end + by - 1, slice.stride);
+		result.data = unsafe.ptr_add(slice.data, Int64(end + by - 1) * slice.stride);
 		result.size = UInt64((end - start) // -by);
 		result.stride = slice.stride * Int64(by);
 	} else {

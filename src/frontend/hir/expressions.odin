@@ -21,6 +21,7 @@ Expression :: union {
 	^Power_Expr,
 	^Address_Of_Expr,
 	^Dereference_Expr,
+	^Ptr_Add_Expr,
 	^Cast_Expr,
 	^Unit_Conversion_Expr,
 	^Unit_Reinterpret_Expr,
@@ -55,6 +56,8 @@ expression_span :: proc "contextless" (expr: Expression) -> Span {
 	case ^Address_Of_Expr:
 		return node.span
 	case ^Dereference_Expr:
+		return node.span
+	case ^Ptr_Add_Expr:
 		return node.span
 	case ^Cast_Expr:
 		return node.span
@@ -101,6 +104,8 @@ type_and_unit :: proc "contextless" (expr: Expression) -> (Type, Realized_Unit, 
 	case ^Address_Of_Expr:
 		return node.type, node.unit, true
 	case ^Dereference_Expr:
+		return node.type, node.unit, true
+	case ^Ptr_Add_Expr:
 		return node.type, node.unit, true
 	case ^Cast_Expr:
 		return node.type, node.unit, true
@@ -151,6 +156,8 @@ set_unit :: proc "contextless" (expr: ^Expression, unit: Realized_Unit) {
 	case ^Address_Of_Expr:
 		node.unit = unit
 	case ^Dereference_Expr:
+		node.unit = unit
+	case ^Ptr_Add_Expr:
 		node.unit = unit
 	case ^Cast_Expr:
 		node.unit = unit
@@ -267,6 +274,12 @@ Power_Expr :: struct {
 Address_Of_Expr :: struct {
 	using _: _Expr_Header,
 	expr:    Expression,
+}
+
+Ptr_Add_Expr :: struct {
+	using _: _Expr_Header,
+	ptr:     Expression,
+	offset:  Expression,
 }
 
 Dereference_Expr :: struct {
