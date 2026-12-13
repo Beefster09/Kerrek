@@ -103,20 +103,26 @@ lower_func :: proc(ctx: ^Translation_Context, fn: ^hir.Func_Definition) -> mir.F
 	}
 }
 
-_new_tmp :: proc(fb: ^Func_Builder, typ: hir.Type) -> mir.New_Temp {
+_new_tmp :: proc(fb: ^Func_Builder, type: hir.Type) -> (write: mir.New_Temp, read: mir.Temp) {
 	tmp := mir.New_Temp {
 		id   = fb.next_temp,
-		type = lower_type(fb.ctx, typ),
+		type = lower_type(fb.ctx, type),
 	}
 	fb.next_temp += 1
+	return tmp, mir.Temp{tmp.id}
+}
+
+_intermediate :: proc(fb: ^Func_Builder, type: hir.Type, of: mir.Operand) -> mir.Temp {
+	tmp_w, tmp := _new_tmp(fb, type)
+	_append_ops(fb, mir.Set{dest = tmp_w, value = of})
 	return tmp
 }
 
-_new_mut_tmp :: proc(fb: ^Func_Builder, typ: hir.Type) -> mir.Local_Var {
+_new_mut_tmp :: proc(fb: ^Func_Builder, type: hir.Type) -> mir.Local_Var {
 	var_idx := mir.Local_Var_Index(len(fb.locals))
 	append(
 		&fb.locals,
-		mir.Local_Var_Def{id = var_idx, name = "tmp", type = lower_type(fb.ctx, typ)},
+		mir.Local_Var_Def{id = var_idx, name = "tmp", type = lower_type(fb.ctx, type)},
 	)
 	var := mir.Local_Var {
 		id = var_idx,
@@ -284,7 +290,7 @@ _lower_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Assign_Statement) {
 		dest = lowered
 	case mir.Index_Of:
 		dest = lowered
-	case mir.Dereferenced:
+	case mir.Indirect_Operand:
 		dest = lowered
 	case mir.Constant, mir.Temp, mir.Parameter:
 		unreachable()

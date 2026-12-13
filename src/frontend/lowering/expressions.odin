@@ -30,6 +30,22 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			reflect.get_union_variant(node.references),
 		)
 
+	case ^hir.Unary_Expr:
+		switch node.op {
+		case .Positive:
+			return _lower_expression(fb, node.expr)
+		case .Negate:
+			base := _lower_expression(fb, node.expr)
+			dest, out := _new_tmp(fb, node.type)
+			_append_ops(fb, mir.Negate{dest = dest, value = base})
+			return out
+		case .Not:
+			base := _lower_expression(fb, node.expr)
+			dest, out := _new_tmp(fb, node.type)
+			_append_ops(fb, mir.Logical_Not{dest = dest, value = base})
+			return out
+		}
+
 	case ^hir.Binop_Expr:
 		return _lower_binop(fb, node)
 
@@ -49,14 +65,14 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			bit_index := bit_count - offset - 1
 			bit := (node.exponent >> u8(bit_index)) & 1
 
-			next_result := _new_tmp(fb, type)
+			next_result, res := _new_tmp(fb, type)
 			_append_ops(fb, mir.Mul{mode = mode, dest = next_result, lhs = result, rhs = result})
-			result = mir.Temp{next_result.id}
+			result = res
 
 			if bit == 1 {
-				next_square := _new_tmp(fb, type)
+				next_square, sq := _new_tmp(fb, type)
 				_append_ops(fb, mir.Mul{mode = mode, dest = next_square, lhs = result, rhs = base})
-				result = mir.Temp{next_square.id}
+				result = sq
 			}
 		}
 
@@ -69,53 +85,49 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		expr := _lower_expression(fb, node.expr)
 		type, _, ok := hir.type_and_unit(node.expr)
 		assert(ok)
-		dest := _new_tmp(fb, type)
+		dest, out := _new_tmp(fb, type)
 		_append_ops(fb, mir.Convert{dest, expr, lower_type(fb.ctx, node.to)})
-		return mir.Temp{id = dest.id}
+		return out
 
 	case ^hir.Field_Access_Expr:
 		switch expr in _lower_expression(fb, node.base) {
 		case mir.Constant:
 			panic("cannot take a field of a MIR constant")
-		case mir.Temp:
-			return mir.Field_Of{base = expr, field = node.field.id}
-		case mir.Local_Var:
-			return mir.Field_Of{base = expr, field = node.field.id}
-		case mir.Global_Var:
-			return mir.Field_Of{base = expr, field = node.field.id}
-		case mir.Parameter:
-			return mir.Field_Of{base = expr, field = node.field.id}
-		case mir.Field_Of:
-			panic("TODO: fields of fields")
-		case mir.Index_Of:
-			panic("TODO: fields of indices")
-		case mir.Dereferenced:
-			panic("TODO: fields of pointers")
+		case mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
+			return mir.Field_Of{base = mir.as_primitive_operand(expr), field = node.field.id}
+		case mir.Field_Of, mir.Index_Of, mir.Indirect_Operand:
+			return mir.Field_Of{base = _intermediate(fb, node.type, expr), field = node.field.id}
 		}
 
 	case ^hir.Index_Expr:
 		collection := _lower_expression(fb, node.collection)
 		assert(len(node.args) == 1, "TODO: multidimensional index exprs")
+		switch c in collection {
+
+		case mir.Constant:
+			panic("cannot take an index of a MIR constant")
+		case mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
+		// no-op
+		case mir.Field_Of, mir.Index_Of, mir.Indirect_Operand:
+			collection = _intermediate(fb, node.type, collection)
+		}
 
 		switch raw_arg in node.args[0] {
 		case hir.Expression:
 			switch arg in _lower_expression(fb, raw_arg) {
-			case mir.Constant:
-				panic("cannot take a field of a MIR constant")
-			case mir.Temp:
-				return mir.Index_Of{base = arg, elem = arg}
-			case mir.Local_Var:
-				return mir.Index_Of{base = arg, elem = arg}
-			case mir.Global_Var:
-				return mir.Index_Of{base = arg, elem = arg}
-			case mir.Parameter:
-				return mir.Index_Of{base = arg, elem = arg}
-			case mir.Field_Of:
-				panic("TODO: index of fields")
-			case mir.Index_Of:
-				panic("TODO: index of indices")
-			case mir.Dereferenced:
-				panic("TODO: index of pointers")
+			case mir.Constant, mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
+				// TODO: sometimes this should lower to calls into runtime
+				return mir.Index_Of {
+					base = mir.as_primitive_operand(collection),
+					elem = mir.as_primitive_operand(arg),
+				}
+			case mir.Field_Of, mir.Index_Of, mir.Indirect_Operand:
+				type, _, type_ok := hir.type_and_unit(raw_arg)
+				assert(type_ok)
+				return mir.Index_Of {
+					base = mir.as_primitive_operand(collection),
+					elem = _intermediate(fb, type, arg),
+				}
 			}
 		case ^hir.Index_Slice:
 			panic("TODO: index slicing")
@@ -132,29 +144,95 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		for src_arg, i in node.args {
 			args[i] = _lower_expression(fb, src_arg)
 		}
-		dest: mir.Writable = _new_tmp(fb, node.type) if node.type != nil else nil
+
 		call_op := mir.Call {
-			dest = dest,
 			args = args,
 		}
+
 		switch fn in node.func {
 		case ^hir.Func_Definition:
 			call_op.func = fn.id
 		case ^hir.Foreign_Function:
 			call_op.func = fn.link_name
 		}
-		_append_ops(fb, call_op)
-		if tmp, ok := dest.(mir.New_Temp); ok {
-			return mir.Temp{id = tmp.id}
+
+		if node.type != nil {
+			dest, out := _new_tmp(fb, node.type)
+			_append_ops(fb, call_op)
+			return out
 		} else {
+			_append_ops(fb, call_op)
 			return nil
 		}
 
 	case ^hir.Condition_Expr:
-	case ^hir.Unary_Expr:
 	case ^hir.Address_Of_Expr:
 	case ^hir.Dereference_Expr:
+		ptr := _lower_expression(fb, node.expr)
+		if indirect, ok := ptr.(mir.Indirect_Operand); ok {
+			return mir.Indirect_Operand {
+				ptr = indirect.ptr,
+				type = lower_type(fb.ctx, node.type),
+				deref = indirect.deref + 1,
+			}
+		} else {
+			return mir.Indirect_Operand {
+				ptr = mir.as_address_operand(ptr),
+				type = lower_type(fb.ctx, node.type),
+				deref = 1,
+			}
+		}
+
 	case ^hir.Ptr_Add_Expr:
+		ptr := _lower_expression(fb, node.ptr)
+		offset := _lower_expression(fb, node.offset)
+
+		switch base in ptr {
+		case mir.Constant:
+			panic("cannot do pointer arithmetic on a constant")
+		case mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
+			return mir.Indirect_Operand {
+				ptr = mir.as_address_operand(ptr),
+				type = lower_type(fb.ctx, node.type),
+				offset = mir.as_primitive_operand(offset),
+				deref = 0,
+			}
+		case mir.Field_Of, mir.Index_Of:
+			ptr_type, _, ptr_type_ok := hir.type_and_unit(node.ptr)
+			return mir.Indirect_Operand {
+				ptr = _intermediate(fb, ptr_type, ptr),
+				type = lower_type(fb.ctx, node.type),
+				offset = mir.as_primitive_operand(offset),
+				deref = 0,
+			}
+		case mir.Indirect_Operand:
+			if base.deref == 0 {
+				new_offset_w, new_offset := _new_tmp(fb, node.type)
+				_append_ops(
+					fb,
+					mir.Mul {
+						mode = {type = .RawPtr},
+						dest = new_offset_w,
+						lhs = mir.as_general_operand(base.offset),
+						rhs = offset,
+					},
+				)
+				return mir.Indirect_Operand {
+					ptr = base.ptr,
+					type = base.type,
+					offset = new_offset,
+					deref = 0,
+				}
+			} else {
+				return mir.Indirect_Operand {
+					ptr = _intermediate(fb, node.type, base),
+					type = lower_type(fb.ctx, node.type),
+					offset = mir.as_primitive_operand(offset),
+					deref = 0,
+				}
+			}
+		}
+
 	case ^hir.Unit_Conversion_Expr:
 	case ^hir.Static_Func_Expr:
 	case hir.Type:
@@ -467,28 +545,28 @@ _lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 	switch binop.op {
 	case .Add:
 		lhs, rhs, mode := _lower_binop_operands(fb, binop)
-		result := _new_tmp(fb, binop.type)
+		result, out := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Add{mode = mode, dest = result, lhs = lhs, rhs = rhs})
-		return mir.Temp{id = result.id}
+		return out
 
 	case .Subtract:
 		lhs, rhs, mode := _lower_binop_operands(fb, binop)
-		result := _new_tmp(fb, binop.type)
+		result, out := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Sub{mode = mode, dest = result, lhs = lhs, rhs = rhs})
-		return mir.Temp{id = result.id}
+		return out
 
 	case .Multiply:
 		lhs, rhs, mode := _lower_binop_operands(fb, binop)
-		result := _new_tmp(fb, binop.type)
+		result, out := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Mul{mode = mode, dest = result, lhs = lhs, rhs = rhs})
-		return mir.Temp{id = result.id}
+		return out
 
 	case .True_Divide:
 		lhs, rhs, mode := _lower_binop_operands(fb, binop)
-		result := _new_tmp(fb, binop.type)
+		result, out := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Div{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 		// TODO: half-even rounding for decimal division
-		return mir.Temp{id = result.id}
+		return out
 
 	case .Truncate_Divide:
 		lhs, rhs, mode := _lower_binop_operands(fb, binop)
@@ -505,10 +583,10 @@ _lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 
 	case .Remainder:
 		lhs, rhs, mode := _lower_binop_operands(fb, binop)
-		result := _new_tmp(fb, binop.type)
+		result, out := _new_tmp(fb, binop.type)
 		_append_ops(fb, mir.Rem{mode = mode, dest = result, lhs = lhs, rhs = rhs})
 		// TODO: scale down decimal division and convert to the target machine type
-		return mir.Temp{id = result.id}
+		return out
 
 	case .Modulo:
 		lhs, rhs, mode := _lower_binop_operands(fb, binop)
@@ -607,19 +685,15 @@ _lower_binop_operands :: proc(
 
 		if binop.op not_in CONVERT_AFTER_BINOPS {
 			if lhs_mir_type != common_type {
-				ltemp := _new_tmp(fb, common_dec)
+				ltemp, out := _new_tmp(fb, common_dec)
 				_append_ops(fb, mir.Convert{dest = ltemp, value = lhs, type = common_type})
-				lhs = mir.Temp {
-					id = ltemp.id,
-				}
+				lhs = out
 			}
 
 			if rhs_mir_type != common_type {
-				rtemp := _new_tmp(fb, common_dec)
+				rtemp, out := _new_tmp(fb, common_dec)
 				_append_ops(fb, mir.Convert{dest = rtemp, value = rhs, type = common_type})
-				rhs = mir.Temp {
-					id = rtemp.id,
-				}
+				rhs = out
 			}
 		}
 
@@ -629,7 +703,7 @@ _lower_binop_operands :: proc(
 			// FIXME: the working type here might be too narrow
 			scale_delta := rdec.scale + common_dec.scale - ldec.scale
 			if scale_delta > 0 {
-				ltemp := _new_tmp(fb, common_dec)
+				ltemp, out := _new_tmp(fb, common_dec)
 				_append_ops(
 					fb,
 					mir.Mul {
@@ -639,11 +713,9 @@ _lower_binop_operands :: proc(
 						mode = mode,
 					},
 				)
-				lhs = mir.Temp {
-					id = ltemp.id,
-				}
+				lhs = out
 			} else if scale_delta < 0 {
-				rtemp := _new_tmp(fb, common_dec)
+				rtemp, out := _new_tmp(fb, common_dec)
 				_append_ops(
 					fb,
 					mir.Mul {
@@ -653,13 +725,11 @@ _lower_binop_operands :: proc(
 						mode = mode,
 					},
 				)
-				rhs = mir.Temp {
-					id = rtemp.id,
-				}
+				rhs = out
 			}
 		case:
 			if ldec.scale < common_dec.scale {
-				ltemp := _new_tmp(fb, common_dec)
+				ltemp, out := _new_tmp(fb, common_dec)
 				_append_ops(
 					fb,
 					mir.Mul {
@@ -669,13 +739,11 @@ _lower_binop_operands :: proc(
 						mode = mode,
 					},
 				)
-				lhs = mir.Temp {
-					id = ltemp.id,
-				}
+				lhs = out
 			}
 
 			if rdec.scale < common_dec.scale {
-				rtemp := _new_tmp(fb, common_dec)
+				rtemp, out := _new_tmp(fb, common_dec)
 				_append_ops(
 					fb,
 					mir.Mul {
@@ -685,9 +753,7 @@ _lower_binop_operands :: proc(
 						mode = mode,
 					},
 				)
-				rhs = mir.Temp {
-					id = rtemp.id,
-				}
+				rhs = out
 			}
 		}
 	} else {

@@ -129,7 +129,7 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 		return get_runtime_type(ctx, "RawDynamicArray")
 	case ^hir.View_Type:
 		if type.dimensions == 1 {
-			return get_runtime_type(ctx, "RawSlice")
+			return get_runtime_type(ctx, "RawView1")
 		} else {
 			panic("TODO: MIR lowering for multidimensional views")
 		}

@@ -18,6 +18,8 @@ Instruction :: union {
 	Mul,
 	Div,
 	Rem,
+	Negate,
+	Logical_Not,
 	Truncate,
 	Call,
 	Indirect_Call,
@@ -110,6 +112,16 @@ Rem :: struct {
 	dest: Writable,
 	lhs:  Operand,
 	rhs:  Operand,
+}
+
+Negate :: struct {
+	mode:  Arithmetic_Mode,
+	dest:  Writable,
+	value: Operand,
+}
+Logical_Not :: struct {
+	dest:  Writable,
+	value: Operand,
 }
 
 Truncate :: struct {

@@ -186,6 +186,19 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 		dump_operand(w, instruction.lhs)
 		io.write_string(w, ", ")
 		dump_operand(w, instruction.rhs)
+	case Negate:
+		io.write_string(w, "neg.")
+		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
+		io.write_string(w, OVERFLOW_MODE_MNEMONICS[instruction.mode.overflow])
+		io.write_rune(w, ' ')
+		dump_writable(w, instruction.dest)
+		io.write_string(w, ", ")
+		dump_operand(w, instruction.value)
+	case Logical_Not:
+		io.write_string(w, "not ")
+		dump_writable(w, instruction.dest)
+		io.write_string(w, ", ")
+		dump_operand(w, instruction.value)
 	case Truncate:
 		io.write_string(w, "trunc ")
 		dump_writable(w, instruction.dest)
@@ -232,18 +245,11 @@ dump_operand :: proc(w: io.Writer, operand: Operand) {
 	case Parameter:
 		dump_parameter(w, operand)
 	case Field_Of:
-		dump_primitive_operand(w, operand.base)
-		io.write_rune(w, '.')
-		io.write_string(w, string(operand.field))
+		dump_field_of(w, operand)
 	case Index_Of:
-		dump_primitive_operand(w, operand.base)
-		io.write_rune(w, '[')
-		dump_primitive_operand(w, operand.elem)
-		io.write_rune(w, ']')
-	case Dereferenced:
-		io.write_string(w, "*(")
-		dump_primitive_operand(w, operand.base)
-		io.write_rune(w, ')')
+		dump_index_of(w, operand)
+	case Indirect_Operand:
+		dump_indirect(w, operand)
 	}
 }
 
@@ -258,18 +264,11 @@ dump_writable :: proc(w: io.Writer, writable: Writable) {
 	case Global_Var:
 		dump_global(w, writable)
 	case Field_Of:
-		dump_primitive_operand(w, writable.base)
-		io.write_rune(w, '.')
-		io.write_string(w, string(writable.field))
+		dump_field_of(w, writable)
 	case Index_Of:
-		dump_primitive_operand(w, writable.base)
-		io.write_rune(w, '[')
-		dump_primitive_operand(w, writable.elem)
-		io.write_rune(w, ']')
-	case Dereferenced:
-		io.write_string(w, "*(")
-		dump_primitive_operand(w, writable.base)
-		io.write_rune(w, ')')
+		dump_index_of(w, writable)
+	case Indirect_Operand:
+		dump_indirect(w, writable)
 	}
 }
 
@@ -285,6 +284,25 @@ dump_primitive_operand :: proc(w: io.Writer, operand: Primitive_Operand) {
 		dump_global(w, operand)
 	case Parameter:
 		dump_parameter(w, operand)
+	}
+}
+
+dump_address_operand :: proc(w: io.Writer, addr: Address_Operand) {
+	switch addr in addr {
+	case nil:
+		io.write_string(w, "_")
+	case Temp:
+		dump_temporary(w, addr)
+	case Local_Var:
+		dump_local(w, addr)
+	case Global_Var:
+		dump_global(w, addr)
+	case Parameter:
+		dump_parameter(w, addr)
+	case Field_Of:
+		dump_field_of(w, addr)
+	case Index_Of:
+		dump_index_of(w, addr)
 	}
 }
 
@@ -374,6 +392,35 @@ dump_parameter :: proc(w: io.Writer, parameter: Parameter) {
 	io.write_string(w, "p")
 	io.write_int(w, int(parameter.index))
 }
+
+dump_field_of :: proc(w: io.Writer, f: Field_Of) {
+	dump_primitive_operand(w, f.base)
+	io.write_rune(w, '.')
+	io.write_string(w, string(f.field))
+}
+
+dump_index_of :: proc(w: io.Writer, ind: Index_Of) {
+	dump_primitive_operand(w, ind.base)
+	io.write_rune(w, '[')
+	dump_primitive_operand(w, ind.elem)
+	io.write_rune(w, ']')
+}
+
+dump_indirect :: proc(w: io.Writer, indirect: Indirect_Operand) {
+	if indirect.deref > 0 {
+		for _ in 0 ..< indirect.deref {
+			io.write_string(w, "*")
+		}
+	}
+	io.write_string(w, "(")
+	dump_address_operand(w, indirect.ptr)
+	if indirect.offset != nil {
+		io.write_string(w, " + ")
+		dump_primitive_operand(w, indirect.offset)
+	}
+	io.write_rune(w, ')')
+}
+
 dump_type :: proc(w: io.Writer, type: Type) {
 	switch type in type {
 	case Primitive_Type:

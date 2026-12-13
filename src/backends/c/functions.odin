@@ -144,6 +144,16 @@ _translate_instruction :: proc(b: ^Backend, func: ^mir.Function, instruction: mi
 		_write_operand(b.w, op.lhs)
 		io.write_string(b.w, " % ")
 		_write_operand(b.w, op.rhs)
+	case mir.Negate:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = -")
+		_write_operand(b.w, op.value)
+	case mir.Logical_Not:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = !")
+		_write_operand(b.w, op.value)
 	case mir.Truncate:
 		trunc := op
 		assert(op.dest != nil)
@@ -264,7 +274,7 @@ _is_trivially_assignable :: proc(func: ^mir.Function, writable: mir.Writable) ->
 		return true // TEMP: probably wrong
 	case mir.Index_Of:
 		return true // TEMP: probably wrong
-	case mir.Dereferenced:
+	case mir.Indirect_Operand:
 		return true // TEMP: probably wrong
 	}
 
@@ -284,19 +294,28 @@ _write_operand :: proc(w: io.Writer, value: mir.Operand) {
 	case mir.Parameter:
 		_write_primitive_operand(w, v)
 	case mir.Field_Of:
-		_write_primitive_operand(w, v.base)
-		fmt.wprintf(w, ".%s", v.field)
+		_write_field_access(w, v)
 	case mir.Index_Of:
-		_write_primitive_operand(w, v.base)
-		io.write_string(w, "[")
-		_write_primitive_operand(w, v.elem)
-		io.write_string(w, "]")
-	case mir.Dereferenced:
-		for _ in 0 ..< v.times {
-			io.write_string(w, "*")
-		}
-		_write_primitive_operand(w, v.base)
+		_write_index_of(w, v)
+	case mir.Indirect_Operand:
+		_write_indirect(w, v)
 	}
+}
+
+_write_addr_operand :: proc(w: io.Writer, value: mir.Address_Operand) {
+	switch v in value {
+	case mir.Temp:
+		_write_primitive_operand(w, v)
+	case mir.Local_Var:
+		_write_primitive_operand(w, v)
+	case mir.Global_Var:
+		_write_primitive_operand(w, v)
+	case mir.Parameter:
+		_write_primitive_operand(w, v)
+	case mir.Field_Of:
+		_write_field_access(w, v)
+	case mir.Index_Of:
+		_write_index_of(w, v)}
 }
 
 _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
@@ -393,17 +412,50 @@ _write_writable :: proc(w: io.Writer, dest: mir.Writable) {
 	case mir.Global_Var:
 		fmt.wprintf(w, "krk_global%d", d.id)
 	case mir.Field_Of:
-		_write_primitive_operand(w, d.base)
-		fmt.wprintf(w, ".%s", d.field)
+		_write_field_access(w, d)
 	case mir.Index_Of:
-		_write_primitive_operand(w, d.base)
-		io.write_string(w, "[")
-		_write_primitive_operand(w, d.elem)
-		io.write_string(w, "]")
-	case mir.Dereferenced:
-		for _ in 0 ..< d.times {
+		_write_index_of(w, d)
+	case mir.Indirect_Operand:
+		_write_indirect(w, d)
+	}
+}
+
+_write_field_access :: proc(w: io.Writer, fo: mir.Field_Of) {
+	_write_primitive_operand(w, fo.base)
+	fmt.wprintf(w, ".%s", fo.field)
+}
+
+_write_index_of :: proc(w: io.Writer, ind: mir.Index_Of) {
+	_write_primitive_operand(w, ind.base)
+	io.write_string(w, "[")
+	_write_primitive_operand(w, ind.elem)
+	io.write_string(w, "]")
+}
+
+_write_indirect :: proc(w: io.Writer, ind: mir.Indirect_Operand) {
+	if ind.deref > 0 {
+		for _ in 0 ..< ind.deref {
 			io.write_string(w, "*")
 		}
-		_write_primitive_operand(w, d.base)
+	}
+	if ind.offset == nil {
+		_write_addr_operand(w, ind.ptr)
+	} else {
+		if ind.deref > 0 {
+			io.write_string(w, "(")
+		}
+
+		io.write_string(w, "(")
+		_declare(w, ind.type, "") // ending cast
+		io.write_string(w, ")(((char*)") // char* cast to make offsets per-byte rather than per-element
+		_write_addr_operand(w, ind.ptr)
+		io.write_string(w, ") + ")
+		_write_primitive_operand(w, ind.offset)
+		io.write_string(w, ")")
+
+
+		if ind.deref > 0 {
+			io.write_string(w, ")")
+		}
 	}
 }
