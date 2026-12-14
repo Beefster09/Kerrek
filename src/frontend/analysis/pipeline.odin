@@ -4,6 +4,7 @@ import "base:runtime"
 import "core:mem"
 
 import "../../common"
+import "../diagnostics"
 import "../hir"
 import "../resolver"
 import "../units"
@@ -12,6 +13,7 @@ import "../units"
 Translation_Error :: enum {
 	OK,
 	Semantic_Analysis_Failed,
+	Leftover_Poison,
 }
 
 
@@ -69,7 +71,7 @@ build_hir :: proc(
 	}
 
 	if _is_poisoned_anywhere(&ts) {
-		return nil, .Semantic_Analysis_Failed
+		return nil, .Leftover_Poison
 	}
 	_commit_hir_items(&ts)
 
@@ -236,6 +238,11 @@ _poisoned_capability :: proc(capability: hir.Capability_Expression) -> bool {
 _poisoned_expression :: proc(expr: hir.Expression) -> bool {
 	switch node in expr {
 	case ^hir.Poison:
+		when ODIN_DEBUG {diagnostics.emit(
+				.Leftover_Poison,
+				node.span,
+				"poison node remains in HIR",
+			)}
 		return true
 	case ^hir.Field_Access_Expr:
 		return _poisoned_expression(node.base)
@@ -295,6 +302,11 @@ _poisoned_block :: proc(block: ^hir.Block) -> bool {
 	for stmt in block.body {
 		switch node in stmt {
 		case ^hir.Poison:
+			when ODIN_DEBUG {diagnostics.emit(
+					.Leftover_Poison,
+					node.span,
+					"poison node remains in HIR",
+				)}
 			return true
 		case ^hir.Block:
 			if _poisoned_block(node) {return true}

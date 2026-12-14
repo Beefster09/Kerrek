@@ -1,3 +1,4 @@
+import core::bootstrap/clib;
 import core::unsafe;
 
 struct RawDynamicArray {
@@ -6,6 +7,47 @@ struct RawDynamicArray {
 	capacity: UInt64;
 }
 
-func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UInt64) {
+func raw_dynarr_reserve(arr: ^RawDynamicArray, cap: UInt64, elem_size: UInt64) {
+	if cap > arr.capacity {
+		if arr.data == nil {
+			\\ arr.data = clib.calloc(cap, elem_size);
+		}
+		else {
+			let old_cap = arr.capacity;
+			\\ arr.data = clib.realloc(arr.data, cap * elem_size);
+			clib.memset(unsafe.ptr_add(arr.data, old_cap * elem_size), 0, (cap - old_cap) * elem_size);
+		}
+	}
+}
 
+func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UInt64) {
+	if arr.length + 1 > arr.capacity {
+		raw_dynarr_reserve(arr, arr.capacity * 2, elem_size);
+	}
+
+	let dest = unsafe.ptr_add(arr.data, arr.length * elem_size);
+	clib.memcpy(dest, new, elem_size);
+}
+
+func raw_dynarr_index(arr: RawDynamicArray, idx: Int, elem_size: UInt64) -> unsafe.RawPtr {
+	\\ TODO: bounds checks
+	return unsafe.ptr_add(arr.data, UInt64(idx) * elem_size);
+}
+
+func raw_dynarr_slice(arr: RawDynamicArray, start: Int, end: Int, by: Int, elem_size: UInt64) -> RawView1 {
+	\\ TODO: bounds checks
+	let result: RawView1 = ...;
+	if by > 0 {
+		result.data = unsafe.ptr_add(arr.data, UInt64(start) * elem_size);
+		result.size = UInt64((end - start) // by);
+		result.stride = Int64(elem_size) * Int64(by);
+	} else if by < 0 {
+		result.data = unsafe.ptr_add(arr.data, UInt64(end + by - 1) * elem_size);
+		result.size = UInt64((end - start) // -by);
+		result.stride = Int64(elem_size) * Int64(by);
+	} else {
+		\\ panic()
+		return zero;
+	}
+	return result;
 }

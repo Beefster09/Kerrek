@@ -191,6 +191,8 @@ Code :: enum {
 	Invalid_Dimension_Spread,
 	// the incorrect number of index dimensions were provided
 	Index_Dimension_Mismatch,
+	// a poison node was left over in an otherwise valid HIR
+	Leftover_Poison,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -649,6 +651,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "the incorrect number of index dimensions were provided",
+	},
+	.Leftover_Poison = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a poison node was left over in an otherwise valid HIR",
 	},
 	// MISC
 	.Not_Implemented = {
