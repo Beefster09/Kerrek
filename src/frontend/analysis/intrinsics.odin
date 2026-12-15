@@ -46,7 +46,7 @@ _eval_intrinsic_call :: proc(
 		for arg in args {
 			if arg.name != nil {
 				diagnostics.emit(
-					.Call_Arity_Mismatch,
+					.Invalid_Named_Argument,
 					span,
 					"%s() does not take named arguments",
 					fn_name,
@@ -81,6 +81,7 @@ _eval_intrinsic_call :: proc(
 			if base_ok {
 				diagnostics.note(diag, "the type of this expression is %s", base_type)
 			}
+			return poison(ts, callish.span)
 		}
 
 		offset, offset_is_expr := arg_exprs[1].value.(hir.Expression)
@@ -95,6 +96,7 @@ _eval_intrinsic_call :: proc(
 			if offset_ok {
 				diagnostics.note(diag, "the type of this expression is %s", offset_type)
 			}
+			return poison(ts, callish.span)
 		}
 
 		ptr_add := new(hir.Ptr_Add_Expr, ts.output.allocator)

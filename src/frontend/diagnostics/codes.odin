@@ -145,8 +145,8 @@ Code :: enum {
 	Return_Arity_Mismatch,
 	// A function call passes the wrong number of values.
 	Call_Arity_Mismatch,
-	// A named argument expression produces the wrong number of values.
-	Named_Argument_Arity_Mismatch,
+	// A named argument was given where named arguments are not allowed.
+	Invalid_Named_Argument,
 	// A named argument does not match a parameter.
 	Unknown_Named_Argument,
 	// A parameter is passed more than once.
@@ -215,7 +215,10 @@ Code_Metadata :: struct {
 
 @(rodata)
 CODE_METADATA := [Code]Code_Metadata {
-	.TBD = {},
+	.TBD = {
+		summary = "A placeholder code used when no other diagnostic code fits the situation.",
+		stable_id = "K????",
+	},
 	// Lexer diagnostics
 	.Invalid_Number_Literal = {
 		origin = .Lexer,
@@ -517,10 +520,10 @@ CODE_METADATA := [Code]Code_Metadata {
 		default_level = .Error,
 		summary = "A function call passes the wrong number of values.",
 	},
-	.Named_Argument_Arity_Mismatch = {
+	.Invalid_Named_Argument = {
 		origin = .Semantic,
 		default_level = .Error,
-		summary = "A named argument expression produces the wrong number of values.",
+		summary = "A named argument was given where named arguments are not allowed.",
 	},
 	.Unknown_Named_Argument = {
 		origin = .Semantic,
@@ -652,22 +655,25 @@ CODE_METADATA := [Code]Code_Metadata {
 		default_level = .Error,
 		summary = "the incorrect number of index dimensions were provided",
 	},
-	.Leftover_Poison = {
-		origin = .Semantic,
-		default_level = .Error,
-		summary = "a poison node was left over in an otherwise valid HIR",
-	},
 	// MISC
 	.Not_Implemented = {
 		origin = .Unknown,
 		default_level = .Error,
 		summary = "this part of the compiler is not yet implemented",
 	},
+
 	// TEST
 	.Test = {
 		origin = .Resolution,
 		default_level = .Notice,
 		summary = "A test-only diagnostic used to exercise diagnostic reporting.",
+		stable_id = "KTEST",
+	},
+	.Leftover_Poison = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a poison node was left over in an otherwise valid HIR",
+		stable_id = "KPSN0",
 	},
 }
 

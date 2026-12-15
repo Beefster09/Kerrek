@@ -6,10 +6,13 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 
+import "frontend/diagnostics"
+
 MAX_DUMPED_STACK_FRAMES :: #config(MAX_STACK_FRAMES, 100)
 
 panic_with_stack_trace :: proc(prefix, message: string, loc: runtime.Source_Code_Location) -> ! {
-	{
+	diagnostics.report()
+	when ODIN_DEBUG {
 		stack := trace.capture_n(MAX_DUMPED_STACK_FRAMES, 2) // skip over this proc and panic itself
 		locations, err := trace.resolve(stack)
 		if err == nil {

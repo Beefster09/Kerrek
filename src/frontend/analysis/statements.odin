@@ -447,6 +447,14 @@ _is_writable_here :: proc(
 				var.id,
 			)
 			return false
+		case ^hir.Formal_Parameter:
+			diagnostics.emit(
+				.Invalid_Assign_Destination,
+				node.span,
+				"function parameters are not mutable",
+				var.id,
+			)
+			return false
 		case:
 			fmt.panicf(
 				"variable expression references something other than a variable: %T %s",

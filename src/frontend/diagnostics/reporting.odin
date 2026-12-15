@@ -36,7 +36,7 @@ Color_Scheme :: struct #all_or_none {
 	gutter:   string, // the line number gutter for showing files
 	span:     string, // the color of the pointer of the span
 	addendum: string, // each addendum message
-	label:    [Note_Disposition]string, // the color of the label in positive addendum messages
+	label:    [Note_Disposition]string, // the color of the label in addendum messages
 	clear:    string,
 }
 
@@ -117,7 +117,23 @@ configure_reporting :: proc(conf: Report_Config) {
 
 EXIT_REPORT_ERRORS :: 1
 
+Report_Result :: struct {
+	status:        enum {
+		OK,
+		Fatal,
+	},
+	error_count:   int,
+	warning_count: int,
+}
+
 report_and_exit :: proc() {
+	result := report()
+	if result.status != .OK {
+		os.exit(EXIT_REPORT_ERRORS)
+	}
+}
+
+report :: proc() -> (result: Report_Result) {
 	defer free_all(_msg_allocator)
 	defer clear(&_current_diagnostics)
 
@@ -130,51 +146,52 @@ report_and_exit :: proc() {
 		_report_json()
 	}
 
-	err_count := 0
-	warn_count := 0
 	for diag in _current_diagnostics {
 		#partial switch diag.level {
 		case .Error:
-			err_count += 1
+			result.error_count += 1
 		case .Warning:
-			warn_count += 1
+			result.warning_count += 1
 		}
 	}
 
-	if _report_format == .JSON && err_count > 0 {
-		os.exit(EXIT_REPORT_ERRORS)
+	if _report_format == .JSON && result.error_count > 0 {
+		result.status = .Fatal
+		return
 	}
 
-	if err_count > 0 {
-		if warn_count > 0 {
+	if result.error_count > 0 {
+		if result.warning_count > 0 {
 			fmt.eprintfln(
 				"%sencountered %d error%s and %d warning%s%s",
 				_report_theme.levels[.Error],
-				err_count,
-				"s" if err_count != 1 else "",
-				warn_count,
-				"s" if warn_count != 1 else "",
+				result.error_count,
+				"s" if result.error_count != 1 else "",
+				result.warning_count,
+				"s" if result.warning_count != 1 else "",
 				_report_theme.clear,
 			)
 		} else {
 			fmt.eprintfln(
 				"%sencountered %d error%s%s",
 				_report_theme.levels[.Error],
-				err_count,
-				"s" if err_count != 1 else "",
+				result.error_count,
+				"s" if result.error_count != 1 else "",
 				_report_theme.clear,
 			)
 		}
-		os.exit(EXIT_REPORT_ERRORS)
-	} else if warn_count > 0 {
+		result.status = .Fatal
+	} else if result.warning_count > 0 {
 		fmt.eprintfln(
 			"%sencountered %d warning%s%s",
 			_report_theme.levels[.Warning],
-			warn_count,
-			"s" if warn_count != 1 else "",
+			result.warning_count,
+			"s" if result.warning_count != 1 else "",
 			_report_theme.clear,
 		)
 	}
+
+	return
 }
 
 _report_pretty :: proc() {

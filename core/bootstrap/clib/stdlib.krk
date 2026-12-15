@@ -8,6 +8,9 @@ foreign "C" {
 	func realloc(ptr: unsafe.RawPtr, size: UInt64) -> unsafe.RawPtr;
 	func free(ptr: unsafe.RawPtr);
 
+	func memset(ptr: unsafe.RawPtr, fill: Byte, size: UInt64) -> unsafe.RawPtr;
+	func memcpy(dest: unsafe.RawPtr, src: unsafe.RawPtr, size: UInt64) -> unsafe.RawPtr;
+
 	func exit(code: Int32);
 
 	func fwrite(buffer: unsafe.RawPtr, size: UInt64, count: UInt64, file: FileHandle) -> UInt64;

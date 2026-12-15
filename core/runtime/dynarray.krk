@@ -10,11 +10,11 @@ struct RawDynamicArray {
 func raw_dynarr_reserve(arr: ^RawDynamicArray, cap: UInt64, elem_size: UInt64) {
 	if cap > arr.capacity {
 		if arr.data == nil {
-			\\ arr.data = clib.calloc(cap, elem_size);
+			arr.data = clib.calloc(cap, elem_size);
 		}
 		else {
 			let old_cap = arr.capacity;
-			\\ arr.data = clib.realloc(arr.data, cap * elem_size);
+			arr.data = clib.realloc(arr.data, cap * elem_size);
 			clib.memset(unsafe.ptr_add(arr.data, old_cap * elem_size), 0, (cap - old_cap) * elem_size);
 		}
 	}

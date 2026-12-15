@@ -318,6 +318,11 @@ _eval_symbol :: proc(
 		span: common.Span,
 	) -> hir.Expression {
 		if symbol.hir == nil {
+			fmt.assertf(
+				symbol.state != .Unseen,
+				"symbol '%s' should have already been processed",
+				symbol.name,
+			)
 			return poison(ts, span)
 		}
 		expr := new(hir.Var_Expr, ts.output.allocator)
@@ -499,7 +504,7 @@ _eval_field_access :: proc(
 					diag := diagnostics.emit(
 						.Invalid_Field_Access,
 						node.field.span,
-						"field access through a pointer is only allowed one layer deep",
+						"implicit field access through a pointer is only allowed one layer deep",
 					)
 					type, _, _ := hir.type_and_unit(base)
 					diagnostics.reference(
@@ -510,7 +515,16 @@ _eval_field_access :: proc(
 					)
 					return nil
 				}
-				return _access_field(ts, base, type.to, node, deref_count + 1)
+				_, unit, _ := hir.type_and_unit(base)
+				deref := new(hir.Dereference_Expr, ts.output.allocator)
+				deref^ = {
+					span = hir.span(base),
+					expr = base,
+					type = type.to,
+					unit = unit,
+				}
+				return _access_field(ts, deref, type.to, node, deref_count + 1)
+
 			case ^hir.Tagged_Type:
 				return _access_field(ts, base, type.base, node, deref_count)
 
@@ -545,29 +559,27 @@ _eval_field_access :: proc(
 		}
 
 	case ^resolver.Import:
-		if symbol, ok := base.pkg.defined_symbols[node.field.id]; ok {
-			if symbol != nil {
-				err := ensure_toplevel_symbol_processed(ts, symbol)
-				if err == nil {
-					return _eval_symbol(ts, symbol, node.span, node.field)
-				} else {
-					diagnostics.emit(
-						.Incomplete_Resolution,
-						node.field.span,
-						"'%s', as defined by imported package '%s', could not be fully processed",
-						node.field.id,
-						base.namespace,
-					)
-				}
+		if symbol, defined := base.pkg.defined_symbols[node.field.id]; defined {
+			err := ensure_toplevel_symbol_processed(ts, symbol)
+			if err == nil {
+				return _eval_symbol(ts, symbol, node.span, node.field)
 			} else {
 				diagnostics.emit(
-					.Unresolved_Name,
+					.Incomplete_Resolution,
 					node.field.span,
-					"'%s' is not a defined symbol of imported package '%s'",
+					"'%s', as defined by imported package '%s', could not be fully processed",
 					node.field.id,
-					base.namespace,
+					base.namespace.id,
 				)
 			}
+		} else {
+			diagnostics.emit(
+				.Unresolved_Name,
+				node.field.span,
+				"'%s' is not a defined symbol of imported package '%s'",
+				node.field.id,
+				base.namespace.id,
+			)
 		}
 
 	case ^resolver.Builtin:
@@ -924,6 +936,8 @@ _eval_callish_expr :: proc(
 	evaluated_callee := evaluate(ts, callish.callee, scope)
 
 	switch callee in evaluated_callee {
+	case nil:
+		panic("callee evaluated to nil")
 	case Comptime_Value:
 		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "cannot call a %s", callee.type)
 	case hir.Expression:
@@ -969,7 +983,10 @@ _eval_normal_call :: proc(
 
 	arg_exprs, args_ok := _arg_list(ts, callish.args, scope)
 	if !args_ok {
-		return poison(ts, callish.span)
+		return poison(
+			ts,
+			common.merge_spans(callish.args[0].span, callish.args[len(callish.args) - 1].span) if len(callish.args) > 0 else callish.span,
+		)
 	}
 
 	#partial switch type in type {
