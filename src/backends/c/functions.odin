@@ -2,6 +2,7 @@ package c_backend
 
 import "core:fmt"
 import "core:io"
+import "core:reflect"
 import "core:strings"
 
 import "../../common"
@@ -270,11 +271,7 @@ _is_trivially_assignable :: proc(func: ^mir.Function, writable: mir.Writable) ->
 		return type_is_assignable(func.locals[d.id].type)
 	case mir.Global_Var:
 		panic("TODO: globals")
-	case mir.Field_Of:
-		return true // TEMP: probably wrong
-	case mir.Index_Of:
-		return true // TEMP: probably wrong
-	case mir.Indirect_Operand:
+	case mir.Place:
 		return true // TEMP: probably wrong
 	}
 
@@ -293,29 +290,9 @@ _write_operand :: proc(w: io.Writer, value: mir.Operand) {
 		_write_primitive_operand(w, v)
 	case mir.Parameter:
 		_write_primitive_operand(w, v)
-	case mir.Field_Of:
-		_write_field_access(w, v)
-	case mir.Index_Of:
-		_write_index_of(w, v)
-	case mir.Indirect_Operand:
-		_write_indirect(w, v)
+	case mir.Place:
+		_write_place(w, v)
 	}
-}
-
-_write_addr_operand :: proc(w: io.Writer, value: mir.Address_Operand) {
-	switch v in value {
-	case mir.Temp:
-		_write_primitive_operand(w, v)
-	case mir.Local_Var:
-		_write_primitive_operand(w, v)
-	case mir.Global_Var:
-		_write_primitive_operand(w, v)
-	case mir.Parameter:
-		_write_primitive_operand(w, v)
-	case mir.Field_Of:
-		_write_field_access(w, v)
-	case mir.Index_Of:
-		_write_index_of(w, v)}
 }
 
 _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
@@ -411,51 +388,76 @@ _write_writable :: proc(w: io.Writer, dest: mir.Writable) {
 		fmt.wprintf(w, "l%d", d.id)
 	case mir.Global_Var:
 		fmt.wprintf(w, "krk_global%d", d.id)
-	case mir.Field_Of:
-		_write_field_access(w, d)
-	case mir.Index_Of:
-		_write_index_of(w, d)
-	case mir.Indirect_Operand:
-		_write_indirect(w, d)
+	case mir.Place:
+		_write_place(w, d)
 	}
 }
 
-_write_field_access :: proc(w: io.Writer, fo: mir.Field_Of) {
-	_write_primitive_operand(w, fo.base)
-	fmt.wprintf(w, ".%s", fo.field)
-}
+_write_place :: proc(out: io.Writer, place: mir.Place) {
+	sb: strings.Builder
+	strings.builder_init(&sb, context.temp_allocator)
+	w := strings.to_writer(&sb)
 
-_write_index_of :: proc(w: io.Writer, ind: mir.Index_Of) {
-	_write_primitive_operand(w, ind.base)
-	io.write_string(w, "[")
-	_write_primitive_operand(w, ind.elem)
-	io.write_string(w, "]")
-}
+	switch v in place.base {
+	case mir.Temp:
+		_write_primitive_operand(w, v)
+	case mir.Local_Var:
+		_write_primitive_operand(w, v)
+	case mir.Global_Var:
+		_write_primitive_operand(w, v)
+	case mir.Parameter:
+		_write_primitive_operand(w, v)
+	}
 
-_write_indirect :: proc(w: io.Writer, ind: mir.Indirect_Operand) {
-	if ind.deref > 0 {
-		for _ in 0 ..< ind.deref {
-			io.write_string(w, "*")
+	skip_next := false
+	for step, i in place.projection {
+		if skip_next {
+			skip_next = false
+			continue
+		}
+
+		next: mir.Projection_Step
+		if i + 1 < len(place.projection) {
+			next = place.projection[i + 1]
+		}
+
+		switch step in step {
+		case mir.Dereference:
+			if next, next_is_field := next.(mir.Field_Of); next_is_field {
+				strings.write_string(&sb, "->")
+				strings.write_string(&sb, string(next.field))
+				skip_next = true
+			} else {
+				base := strings.to_string(sb)
+				strings.builder_init(&sb, context.temp_allocator)
+
+				strings.write_string(&sb, "(*")
+				strings.write_string(&sb, base)
+				strings.write_string(&sb, ")")
+			}
+
+		case mir.Index_Of:
+			strings.write_string(&sb, "[")
+			_write_primitive_operand(w, step.index)
+			strings.write_string(&sb, "]")
+
+		case mir.Field_Of:
+			strings.write_string(&sb, ".")
+			strings.write_string(&sb, string(step.field))
+
+		case mir.Byte_Offset:
+			base := strings.to_string(sb)
+			strings.builder_init(&sb, context.temp_allocator)
+
+			strings.write_string(&sb, "(")
+			_declare(w, step.end_type, "") // ending cast
+			strings.write_string(&sb, ")(((char*)") // char* cast to make offsets per-byte rather than per-element
+			strings.write_string(&sb, base)
+			strings.write_string(&sb, ") + ")
+			_write_primitive_operand(w, step.offset)
+			strings.write_string(&sb, ")")
 		}
 	}
-	if ind.offset == nil {
-		_write_addr_operand(w, ind.ptr)
-	} else {
-		if ind.deref > 0 {
-			io.write_string(w, "(")
-		}
 
-		io.write_string(w, "(")
-		_declare(w, ind.type, "") // ending cast
-		io.write_string(w, ")(((char*)") // char* cast to make offsets per-byte rather than per-element
-		_write_addr_operand(w, ind.ptr)
-		io.write_string(w, ") + ")
-		_write_primitive_operand(w, ind.offset)
-		io.write_string(w, ")")
-
-
-		if ind.deref > 0 {
-			io.write_string(w, ")")
-		}
-	}
+	io.write_string(out, strings.to_string(sb))
 }

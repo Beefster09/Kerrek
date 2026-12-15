@@ -280,21 +280,7 @@ _lower_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Assign_Statement) {
 	}
 
 
-	dest: mir.Writable
-	switch lowered in _lower_expression(fb, stmt.dests[0]) {
-	case mir.Local_Var:
-		dest = lowered
-	case mir.Global_Var:
-		dest = lowered
-	case mir.Field_Of:
-		dest = lowered
-	case mir.Index_Of:
-		dest = lowered
-	case mir.Indirect_Operand:
-		dest = lowered
-	case mir.Constant, mir.Temp, mir.Parameter:
-		unreachable()
-	}
+	dest := mir.as_writable_operand(_lower_expression(fb, stmt.dests[0]))
 
 	if analysis.is_static_zero(stmt.exprs[0]) {
 		_append_ops(fb, mir.Clear{dest = dest})

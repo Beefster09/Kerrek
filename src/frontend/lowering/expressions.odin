@@ -5,6 +5,7 @@ import "core:fmt"
 import "core:log"
 import "core:math/big"
 import "core:reflect"
+import "core:slice"
 
 import "../../common"
 import "../../common/exact"
@@ -89,49 +90,56 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		_append_ops(fb, mir.Convert{dest, expr, lower_type(fb.ctx, node.to)})
 		return out
 
+	case ^hir.Dereference_Expr:
+		switch expr in _lower_expression(fb, node.expr) {
+		case mir.Constant:
+			panic("cannot take a field of a MIR constant")
+		case mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
+			return mir.Place {
+				base = mir.as_place_base(expr),
+				projection = slice.clone(
+					[]mir.Projection_Step{mir.Dereference{}},
+					allocator = fb.ctx.allocator,
+				),
+			}
+		case mir.Place:
+			return mir.Place {
+				base = expr.base,
+				projection = slice.concatenate(
+					[][]mir.Projection_Step{expr.projection, {mir.Dereference{}}},
+					allocator = fb.ctx.allocator,
+				),
+			}
+		}
+
 	case ^hir.Field_Access_Expr:
 		switch expr in _lower_expression(fb, node.base) {
 		case mir.Constant:
 			panic("cannot take a field of a MIR constant")
 		case mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
-			return mir.Field_Of{base = mir.as_primitive_operand(expr), field = node.field.id}
-		case mir.Field_Of, mir.Index_Of, mir.Indirect_Operand:
-			return mir.Field_Of{base = _intermediate(fb, node.type, expr), field = node.field.id}
+			return mir.Place {
+				base = mir.as_place_base(expr),
+				projection = slice.clone(
+					[]mir.Projection_Step{mir.Field_Of{field = node.field.id}},
+					allocator = fb.ctx.allocator,
+				),
+			}
+		case mir.Place:
+			return mir.Place {
+				base = expr.base,
+				projection = slice.concatenate(
+					[][]mir.Projection_Step {
+						expr.projection,
+						{mir.Field_Of{field = node.field.id}},
+					},
+					allocator = fb.ctx.allocator,
+				),
+			}
 		}
 
 	case ^hir.Index_Expr:
 		collection := _lower_expression(fb, node.collection)
 		assert(len(node.args) == 1, "TODO: multidimensional index exprs")
-		switch c in collection {
-
-		case mir.Constant:
-			panic("cannot take an index of a MIR constant")
-		case mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
-		// no-op
-		case mir.Field_Of, mir.Index_Of, mir.Indirect_Operand:
-			collection = _intermediate(fb, node.type, collection)
-		}
-
-		switch raw_arg in node.args[0] {
-		case hir.Expression:
-			switch arg in _lower_expression(fb, raw_arg) {
-			case mir.Constant, mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
-				// TODO: sometimes this should lower to calls into runtime
-				return mir.Index_Of {
-					base = mir.as_primitive_operand(collection),
-					elem = mir.as_primitive_operand(arg),
-				}
-			case mir.Field_Of, mir.Index_Of, mir.Indirect_Operand:
-				type, _, type_ok := hir.type_and_unit(raw_arg)
-				assert(type_ok)
-				return mir.Index_Of {
-					base = mir.as_primitive_operand(collection),
-					elem = _intermediate(fb, type, arg),
-				}
-			}
-		case ^hir.Index_Slice:
-			panic("TODO: index slicing")
-		}
 
 	case ^hir.Enum_Value:
 	case ^hir.Move_Expr:
@@ -158,6 +166,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 
 		if node.type != nil {
 			dest, out := _new_tmp(fb, node.type)
+			call_op.dest = dest
 			_append_ops(fb, call_op)
 			return out
 		} else {
@@ -167,21 +176,6 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 
 	case ^hir.Condition_Expr:
 	case ^hir.Address_Of_Expr:
-	case ^hir.Dereference_Expr:
-		ptr := _lower_expression(fb, node.expr)
-		if indirect, ok := ptr.(mir.Indirect_Operand); ok {
-			return mir.Indirect_Operand {
-				ptr = indirect.ptr,
-				type = lower_type(fb.ctx, node.type),
-				deref = indirect.deref + 1,
-			}
-		} else {
-			return mir.Indirect_Operand {
-				ptr = mir.as_address_operand(ptr),
-				type = lower_type(fb.ctx, node.type),
-				deref = 1,
-			}
-		}
 
 	case ^hir.Ptr_Add_Expr:
 		ptr := _lower_expression(fb, node.ptr)
@@ -191,45 +185,33 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		case mir.Constant:
 			panic("cannot do pointer arithmetic on a constant")
 		case mir.Temp, mir.Local_Var, mir.Global_Var, mir.Parameter:
-			return mir.Indirect_Operand {
-				ptr = mir.as_address_operand(ptr),
-				type = lower_type(fb.ctx, node.type),
-				offset = mir.as_primitive_operand(offset),
-				deref = 0,
-			}
-		case mir.Field_Of, mir.Index_Of:
-			ptr_type, _, ptr_type_ok := hir.type_and_unit(node.ptr)
-			return mir.Indirect_Operand {
-				ptr = _intermediate(fb, ptr_type, ptr),
-				type = lower_type(fb.ctx, node.type),
-				offset = mir.as_primitive_operand(offset),
-				deref = 0,
-			}
-		case mir.Indirect_Operand:
-			if base.deref == 0 {
-				new_offset_w, new_offset := _new_tmp(fb, node.type)
-				_append_ops(
-					fb,
-					mir.Mul {
-						mode = {type = .RawPtr},
-						dest = new_offset_w,
-						lhs = mir.as_general_operand(base.offset),
-						rhs = offset,
+			return mir.Place {
+				base = mir.as_place_base(base),
+				projection = slice.clone(
+					[]mir.Projection_Step {
+						mir.Byte_Offset {
+							offset = mir.as_primitive_operand(offset),
+							end_type = lower_type(fb.ctx, node.type),
+						},
 					},
-				)
-				return mir.Indirect_Operand {
-					ptr = base.ptr,
-					type = base.type,
-					offset = new_offset,
-					deref = 0,
-				}
-			} else {
-				return mir.Indirect_Operand {
-					ptr = _intermediate(fb, node.type, base),
-					type = lower_type(fb.ctx, node.type),
-					offset = mir.as_primitive_operand(offset),
-					deref = 0,
-				}
+					allocator = fb.ctx.allocator,
+				),
+			}
+		case mir.Place:
+			return mir.Place {
+				base = base.base,
+				projection = slice.concatenate(
+					[][]mir.Projection_Step {
+						base.projection,
+						{
+							mir.Byte_Offset {
+								offset = mir.as_primitive_operand(offset),
+								end_type = lower_type(fb.ctx, node.type),
+							},
+						},
+					},
+					allocator = fb.ctx.allocator,
+				),
 			}
 		}
 

@@ -10,28 +10,55 @@ Primitive_Operand :: union {
 	Global_Var,
 	Parameter,
 }
+
 Operand :: union {
 	Constant,
 	Temp,
 	Local_Var,
 	Global_Var,
 	Parameter,
-	Field_Of,
-	Index_Of,
-	Indirect_Operand,
+	Place,
 }
+
 Writable :: union {
 	// nil means discard
 	New_Temp,
 	Local_Var,
 	Global_Var,
-	Field_Of,
-	Index_Of,
-	Indirect_Operand,
+	Place,
 }
 
+Place :: struct {
+	base:       Place_Base,
+	projection: []Projection_Step,
+}
 
-Discard :: struct {}
+Place_Base :: union {
+	Temp,
+	Local_Var,
+	Global_Var,
+	Parameter,
+}
+
+Projection_Step :: union {
+	Dereference,
+	Index_Of,
+	Field_Of,
+	Byte_Offset,
+}
+
+Dereference :: struct {}
+Index_Of :: struct {
+	index: Primitive_Operand,
+}
+Field_Of :: struct {
+	field: common.Identifier,
+}
+Byte_Offset :: struct {
+	offset:   Primitive_Operand,
+	end_type: Type,
+}
+
 
 Global_Var :: struct {
 	id: Global_Var_ID,
@@ -52,16 +79,6 @@ Temp :: struct {
 
 Parameter :: struct {
 	index: Parameter_Index,
-}
-
-Field_Of :: struct {
-	base:  Primitive_Operand,
-	field: common.Identifier,
-}
-
-Index_Of :: struct {
-	base: Primitive_Operand,
-	elem: Primitive_Operand,
 }
 
 i256 :: common.i256
@@ -85,37 +102,28 @@ Constant :: union {
 	// and nil, implicitly
 }
 
-Indirect_Operand :: struct {
-	ptr:    Address_Operand,
-	offset: Primitive_Operand,
-	deref:  int, // number of times to dereference
-	type:   Type,
-}
-
-// CONSIDER: use Indirect_Operand for both Field_Of and Index_Of
-
-Address_Operand :: union {
-	Temp,
-	Local_Var,
-	Global_Var,
-	Parameter,
-	Field_Of,
-	Index_Of,
-}
-
 as_primitive_operand :: proc {
 	_gen2prim,
-	_addr2prim,
+	_wri2prim,
+	_base2prim,
 }
 
-as_address_operand :: proc {
-	_gen2addr,
-	_prim2addr,
+as_writable_operand :: proc {
+	_gen2wri,
+	_prim2wri,
+	_base2wri,
 }
 
 as_general_operand :: proc {
 	_prim2gen,
-	_addr2gen,
+	_wri2gen,
+	_base2gen,
+}
+
+as_place_base :: proc {
+	_gen2base,
+	_prim2base,
+	_wri2base,
 }
 
 _gen2prim :: proc(x: Operand) -> Primitive_Operand {
@@ -130,71 +138,59 @@ _gen2prim :: proc(x: Operand) -> Primitive_Operand {
 		return x
 	case Parameter:
 		return x
-	case Field_Of:
-		panic("cannot convert Field_Of to primitive operand")
-	case Index_Of:
-		panic("cannot convert Index_Of to primitive operand")
-	case Indirect_Operand:
-		panic("cannot convert Indirect_Operand to primitive operand")
+	case Place:
+		panic("cannot convert Place to primitive operand")
 	}
 
 	unreachable()
 }
 
-_addr2prim :: proc(x: Address_Operand) -> Primitive_Operand {
+_wri2prim :: proc(x: Writable) -> Primitive_Operand {
 	switch x in x {
-	case Temp:
-		return x
+	case New_Temp:
+		return Temp{x.id}
 	case Local_Var:
 		return x
 	case Global_Var:
 		return x
-	case Parameter:
-		return x
-	case Field_Of:
-		panic("cannot convert Field_Of to primitive operand")
-	case Index_Of:
-		panic("cannot convert Index_Of to primitive operand")
+	case Place:
+		panic("cannot convert Place to primitive operand")
 	}
 
 	unreachable()
 }
 
-_gen2addr :: proc(x: Operand) -> Address_Operand {
+_gen2wri :: proc(x: Operand) -> Writable {
 	switch x in x {
 	case Constant:
 		panic("cannot convert Constant to address operand")
 	case Temp:
-		return x
+		panic("existing temporaries are not writable")
 	case Local_Var:
 		return x
 	case Global_Var:
 		return x
 	case Parameter:
+		return Place{base = x}
+	case Place:
 		return x
-	case Field_Of:
-		return x
-	case Index_Of:
-		return x
-	case Indirect_Operand:
-		panic("cannot convert Indirect_Operand to address operand")
 	}
 
 	unreachable()
 }
 
-_prim2addr :: proc(x: Primitive_Operand) -> Address_Operand {
+_prim2wri :: proc(x: Primitive_Operand) -> Writable {
 	switch x in x {
 	case Constant:
 		panic("cannot convert Constant to address operand")
 	case Temp:
-		return x
+		panic("existing temporaries are not writable")
 	case Local_Var:
 		return x
 	case Global_Var:
 		return x
 	case Parameter:
-		return x
+		return Place{base = x}
 	}
 
 	unreachable()
@@ -217,7 +213,7 @@ _prim2gen :: proc(x: Primitive_Operand) -> Operand {
 	unreachable()
 }
 
-_addr2gen :: proc(x: Address_Operand) -> Operand {
+_base2prim :: proc(x: Place_Base) -> Primitive_Operand {
 	switch x in x {
 	case Temp:
 		return x
@@ -227,10 +223,102 @@ _addr2gen :: proc(x: Address_Operand) -> Operand {
 		return x
 	case Parameter:
 		return x
-	case Field_Of:
+	}
+
+	unreachable()
+}
+
+_base2wri :: proc(x: Place_Base) -> Writable {
+	switch x in x {
+	case Temp:
+		panic("existing temporaries are not writable")
+	case Local_Var:
 		return x
-	case Index_Of:
+	case Global_Var:
 		return x
+	case Parameter:
+		return Place{base = x}
+	}
+
+	unreachable()
+}
+
+_base2gen :: proc(x: Place_Base) -> Operand {
+	switch x in x {
+	case Temp:
+		return x
+	case Local_Var:
+		return x
+	case Global_Var:
+		return x
+	case Parameter:
+		return x
+	}
+
+	unreachable()
+}
+
+_wri2gen :: proc(x: Writable) -> Operand {
+	switch x in x {
+	case New_Temp:
+		return Temp{x.id}
+	case Local_Var:
+		return x
+	case Global_Var:
+		return x
+	case Place:
+		return x
+	}
+
+	unreachable()
+}
+
+_gen2base :: proc(x: Operand) -> Place_Base {
+	switch x in x {
+	case Constant:
+		panic("cannot convert Constant to place base")
+	case Temp:
+		return x
+	case Local_Var:
+		return x
+	case Global_Var:
+		return x
+	case Parameter:
+		return x
+	case Place:
+		return x.base
+	}
+
+	unreachable()
+}
+
+_prim2base :: proc(x: Primitive_Operand) -> Place_Base {
+	switch x in x {
+	case Constant:
+		panic("cannot convert Constant to place base")
+	case Temp:
+		return x
+	case Local_Var:
+		return x
+	case Global_Var:
+		return x
+	case Parameter:
+		return x
+	}
+
+	unreachable()
+}
+
+_wri2base :: proc(x: Writable) -> Place_Base {
+	switch x in x {
+	case New_Temp:
+		return Temp{x.id}
+	case Local_Var:
+		return x
+	case Global_Var:
+		return x
+	case Place:
+		return x.base
 	}
 
 	unreachable()

@@ -244,12 +244,8 @@ dump_operand :: proc(w: io.Writer, operand: Operand) {
 		dump_global(w, operand)
 	case Parameter:
 		dump_parameter(w, operand)
-	case Field_Of:
-		dump_field_of(w, operand)
-	case Index_Of:
-		dump_index_of(w, operand)
-	case Indirect_Operand:
-		dump_indirect(w, operand)
+	case Place:
+		dump_place(w, operand)
 	}
 }
 
@@ -263,12 +259,8 @@ dump_writable :: proc(w: io.Writer, writable: Writable) {
 		dump_local(w, writable)
 	case Global_Var:
 		dump_global(w, writable)
-	case Field_Of:
-		dump_field_of(w, writable)
-	case Index_Of:
-		dump_index_of(w, writable)
-	case Indirect_Operand:
-		dump_indirect(w, writable)
+	case Place:
+		dump_place(w, writable)
 	}
 }
 
@@ -284,25 +276,6 @@ dump_primitive_operand :: proc(w: io.Writer, operand: Primitive_Operand) {
 		dump_global(w, operand)
 	case Parameter:
 		dump_parameter(w, operand)
-	}
-}
-
-dump_address_operand :: proc(w: io.Writer, addr: Address_Operand) {
-	switch addr in addr {
-	case nil:
-		io.write_string(w, "_")
-	case Temp:
-		dump_temporary(w, addr)
-	case Local_Var:
-		dump_local(w, addr)
-	case Global_Var:
-		dump_global(w, addr)
-	case Parameter:
-		dump_parameter(w, addr)
-	case Field_Of:
-		dump_field_of(w, addr)
-	case Index_Of:
-		dump_index_of(w, addr)
 	}
 }
 
@@ -393,32 +366,37 @@ dump_parameter :: proc(w: io.Writer, parameter: Parameter) {
 	io.write_int(w, int(parameter.index))
 }
 
-dump_field_of :: proc(w: io.Writer, f: Field_Of) {
-	dump_primitive_operand(w, f.base)
-	io.write_rune(w, '.')
-	io.write_string(w, string(f.field))
-}
+dump_place :: proc(w: io.Writer, place: Place) {
+	switch operand in place.base {
+	case Temp:
+		dump_temporary(w, operand)
+	case Local_Var:
+		dump_local(w, operand)
+	case Global_Var:
+		dump_global(w, operand)
+	case Parameter:
+		dump_parameter(w, operand)
+	case:
+		panic("place.base was nil")
+	}
 
-dump_index_of :: proc(w: io.Writer, ind: Index_Of) {
-	dump_primitive_operand(w, ind.base)
-	io.write_rune(w, '[')
-	dump_primitive_operand(w, ind.elem)
-	io.write_rune(w, ']')
-}
-
-dump_indirect :: proc(w: io.Writer, indirect: Indirect_Operand) {
-	if indirect.deref > 0 {
-		for _ in 0 ..< indirect.deref {
-			io.write_string(w, "*")
+	for proj in place.projection {
+		switch p in proj {
+		case Dereference:
+			io.write_string(w, "^")
+		case Index_Of:
+			io.write_string(w, "[")
+			dump_primitive_operand(w, p.index)
+			io.write_string(w, "]")
+		case Field_Of:
+			io.write_string(w, ".")
+			io.write_string(w, string(p.field))
+		case Byte_Offset:
+			io.write_string(w, "{")
+			dump_primitive_operand(w, p.offset)
+			io.write_string(w, "}")
 		}
 	}
-	io.write_string(w, "(")
-	dump_address_operand(w, indirect.ptr)
-	if indirect.offset != nil {
-		io.write_string(w, " + ")
-		dump_primitive_operand(w, indirect.offset)
-	}
-	io.write_rune(w, ')')
 }
 
 dump_type :: proc(w: io.Writer, type: Type) {
