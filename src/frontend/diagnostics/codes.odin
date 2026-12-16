@@ -7,6 +7,7 @@ import "core:reflect"
 
 
 Code :: enum {
+	// A placeholder code used when no other diagnostic code fits the situation.
 	TBD,
 	// == Lexer diagnostics ==
 
@@ -193,6 +194,8 @@ Code :: enum {
 	Index_Dimension_Mismatch,
 	// a poison node was left over in an otherwise valid HIR
 	Leftover_Poison,
+	// a value that is not a pointer of a known type was attempted to be dereferenced
+	Not_Dereferenceable,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -654,6 +657,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "the incorrect number of index dimensions were provided",
+	},
+	.Not_Dereferenceable = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a value that is not a pointer of a known type was attempted to be dereferenced",
 	},
 	// MISC
 	.Not_Implemented = {

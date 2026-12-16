@@ -30,7 +30,7 @@ build_type :: proc(
 	case ^ast.Simple_Type:
 		#partial switch symbol in resolve(ts, scope, node.type) {
 		case ^resolver.Builtin:
-			if primitive, ok := _primitive_type(symbol); ok {
+			if primitive, ok := _primitive_type_from_builtin(symbol); ok {
 				return primitive, true
 			} else if symbol.kind == .Parametric_Type {
 				diagnostics.emit(
@@ -239,57 +239,6 @@ build_type :: proc(
 	}
 
 	return nil, false
-}
-
-_primitive_type :: proc(builtin: ^resolver.Builtin) -> (hir.Primitive_Type, bool) {
-	#partial switch builtin.id {
-	case .Int:
-		return .Int, true
-	case .Int128:
-		return .Int128, true
-	case .Int64:
-		return .Int64, true
-	case .Int32:
-		return .Int32, true
-	case .Int16:
-		return .Int16, true
-	case .Int8:
-		return .Int8, true
-	case .UInt128:
-		return .UInt128, true
-	case .UInt64:
-		return .UInt64, true
-	case .UInt32:
-		return .UInt32, true
-	case .UInt16:
-		return .UInt16, true
-	case .UInt8:
-		return .UInt8, true
-	case .Real64:
-		return .Real64, true
-	case .Real32:
-		return .Real32, true
-	case .Real16:
-		return .Real16, true
-	case .Boolean:
-		return .Boolean, true
-	case .String:
-		return .String, true
-	case .Rune:
-		return .Rune, true
-	case .Byte:
-		return .Byte, true
-	case .RawPtr:
-		return .RawPtr, true
-	case .Any:
-		return .Any, true
-	case .AnyDecimal:
-		return .AnyDecimal, true
-	case .TypeID:
-		return .TypeID, true
-	}
-
-	return {}, false
 }
 
 _build_parametric_builtin_type :: proc(
@@ -559,35 +508,12 @@ is_integer :: proc(t: Comptime_Type) -> bool {
 		#partial switch concrete in comptime_type {
 		case ^hir.Distinct_Type:
 			return is_integer(concrete.underlying)
+		case ^hir.Tagged_Type:
+			return is_integer(concrete.base)
 		case hir.Fixed_Decimal:
 			return concrete.scale < 0
 		case hir.Primitive_Type:
-			switch concrete {
-			case .Int,
-			     .Int128,
-			     .Int64,
-			     .Int32,
-			     .Int16,
-			     .Int8,
-			     .UInt128,
-			     .UInt64,
-			     .UInt32,
-			     .UInt16,
-			     .UInt8:
-				return true
-			case .Real64,
-			     .Real32,
-			     .Real16,
-			     .Boolean,
-			     .String,
-			     .Rune,
-			     .Byte,
-			     .Any,
-			     .TypeID,
-			     .AnyDecimal,
-			     .RawPtr:
-				return false
-			}
+			return PRIMITIVE_TYPE_METADATA[concrete].numeric_class == .Integer
 		}
 	}
 	return false
@@ -599,8 +525,12 @@ is_decimal :: proc(t: Comptime_Type) -> bool {
 		return comptime_type.affinity == .Decimal
 	case hir.Type:
 		#partial switch concrete in comptime_type {
+		case hir.Primitive_Type:
+			return concrete == .AnyDecimal
 		case ^hir.Distinct_Type:
 			return is_decimal(concrete.underlying)
+		case ^hir.Tagged_Type:
+			return is_decimal(concrete.base)
 		case hir.Fixed_Decimal:
 			return concrete.scale != 0
 		}
@@ -616,11 +546,43 @@ is_binfloat :: proc(t: Comptime_Type) -> bool {
 		#partial switch concrete in comptime_type {
 		case ^hir.Distinct_Type:
 			return is_binfloat(concrete.underlying)
+		case ^hir.Tagged_Type:
+			return is_binfloat(concrete.base)
 		case hir.Primitive_Type:
 			#partial switch concrete {
 			case .Real64, .Real32, .Real16:
 				return true
 			}
+		}
+	}
+	return false
+}
+
+is_signed :: proc(t: Comptime_Type) -> bool {
+	switch comptime_type in t {
+	case Flexible_Type:
+		switch comptime_type.affinity {
+		case .Rational, .Integer, .Binary_Float, .Decimal:
+			return true
+		case .Any_Zero, .Unsigned_Integer:
+			// the intended signedness of 'zero' and hex values is a bit dubious,
+			// however, you CAN still negate these values internally
+			// unfortunately, we don't have enough context to emit a diagnostic
+			// because the caller hasn't provided a span
+			return true
+		case .Nil, .Boolean, .String, .Rune, .Byte:
+			return false
+		}
+	case hir.Type:
+		#partial switch concrete in comptime_type {
+		case ^hir.Distinct_Type:
+			return is_signed(concrete.underlying)
+		case ^hir.Tagged_Type:
+			return is_signed(concrete.base)
+		case hir.Fixed_Decimal:
+			return true
+		case hir.Primitive_Type:
+			return PRIMITIVE_TYPE_METADATA[concrete].signedness == .Signed
 		}
 	}
 	return false
@@ -634,6 +596,8 @@ is_boolean :: proc(t: Comptime_Type) -> bool {
 		#partial switch concrete in comptime_type {
 		case ^hir.Distinct_Type:
 			return is_boolean(concrete.underlying)
+		case ^hir.Tagged_Type:
+			return is_boolean(concrete.base)
 		case hir.Primitive_Type:
 			return concrete == .Boolean
 		}
@@ -649,6 +613,8 @@ is_string :: proc(t: Comptime_Type) -> bool {
 		#partial switch concrete in comptime_type {
 		case ^hir.Distinct_Type:
 			return is_string(concrete.underlying)
+		case ^hir.Tagged_Type:
+			return is_string(concrete.base)
 		case hir.Primitive_Type:
 			return concrete == .String
 		}
@@ -664,6 +630,8 @@ is_rune :: proc(t: Comptime_Type) -> bool {
 		#partial switch concrete in comptime_type {
 		case ^hir.Distinct_Type:
 			return is_rune(concrete.underlying)
+		case ^hir.Tagged_Type:
+			return is_rune(concrete.base)
 		case hir.Primitive_Type:
 			return concrete == .Rune
 		}

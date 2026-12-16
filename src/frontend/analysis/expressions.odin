@@ -209,6 +209,51 @@ evaluate :: proc(
 	case ^ast.Callish_Expr:
 		return _eval_callish_expr(ts, node, scope)
 
+	case ^ast.Dereference_Expr:
+		switch ptr in evaluate(ts, node.expr, scope) {
+		case Comptime_Value:
+			diagnostics.emit(
+				.Not_Dereferenceable,
+				ast.span(node.expr),
+				"compile-time-known values cannot be dereferenced",
+			)
+		case hir.Expression:
+			type, unit, ok := hir.type_and_unit(ptr)
+			if ptr_type, is_ptr := util.chain_extract(
+				underlying_type(type),
+				hir.Type,
+				^hir.Pointer_Type,
+			); is_ptr {
+				deref := new(hir.Dereference_Expr, ts.output.allocator)
+				deref^ = {
+					span = node.span,
+					expr = ptr,
+					type = ptr_type.to,
+					unit = unit,
+				}
+				return hir.Expression(deref)
+			}
+			diagnostics.emit(
+				.Not_Dereferenceable,
+				ast.span(node.expr),
+				"values of type %s cannot be dereferenced",
+				type,
+			)
+		case ^resolver.Import:
+			diagnostics.emit(
+				.Not_Dereferenceable,
+				ast.span(node.expr),
+				"imports cannot be dereferenced",
+			)
+		case ^resolver.Builtin:
+			diagnostics.emit(
+				.Not_Dereferenceable,
+				ast.span(node.expr),
+				"builtins cannot be dereferenced",
+			)
+		}
+		return hir.Expression(poison(ts, node.span))
+
 	case ^ast.Unit_Reinterpret_Expr:
 		new_unit: hir.Realized_Unit
 		switch unit in node.new_unit {
@@ -276,8 +321,6 @@ evaluate :: proc(
 	case ^ast.Move_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Address_Of_Expr:
-		return _not_implemented(ts, node)
-	case ^ast.Dereference_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Cast_Expr:
 		type, type_ok := build_type(ts, node.to, scope)
@@ -400,7 +443,7 @@ _eval_symbol :: proc(
 	case ^resolver.Builtin:
 		switch resolved.kind {
 		case .Primitive_Type:
-			if prim, ok := _primitive_type(resolved); ok {
+			if prim, ok := _primitive_type_from_builtin(resolved); ok {
 				return hir.Expression(hir.Type(prim))
 			}
 			fmt.panicf("could not resolve primitive type: %s", resolved.name)

@@ -29,6 +29,14 @@ func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UIn
 	clib.memcpy(dest, new, elem_size);
 }
 
+func raw_dynarr_len(arr: RawDynamicArray) -> Int {
+	return Int(arr.length);
+}
+
+func raw_dynarr_cap(arr: RawDynamicArray) -> Int {
+	return Int(arr.capacity);
+}
+
 func raw_dynarr_index(arr: RawDynamicArray, idx: Int, elem_size: UInt64) -> unsafe.RawPtr {
 	\\ TODO: bounds checks
 	return unsafe.ptr_add(arr.data, UInt64(idx) * elem_size);

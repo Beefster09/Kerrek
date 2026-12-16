@@ -11,6 +11,7 @@ foreign "C" {
 	func memset(ptr: unsafe.RawPtr, fill: Byte, size: UInt64) -> unsafe.RawPtr;
 	func memcpy(dest: unsafe.RawPtr, src: unsafe.RawPtr, size: UInt64) -> unsafe.RawPtr;
 
+	func abort();
 	func exit(code: Int32);
 
 	func fwrite(buffer: unsafe.RawPtr, size: UInt64, count: UInt64, file: FileHandle) -> UInt64;

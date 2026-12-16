@@ -64,6 +64,56 @@ _eval_intrinsic_call :: proc(
 			return poison(ts, callish.span)
 		}
 
+		if const_arg, is_comptime := arg_exprs[0].value.(Comptime_Value); is_comptime {
+			panic("TODO: const eval of abs(...)")
+		}
+
+		arg, arg_is_expr := arg_exprs[0].value.(hir.Expression)
+		arg_type, arg_unit, arg_has_type := hir.type_and_unit(arg)
+		if !arg_is_expr || !arg_has_type || !is_signed(arg_type) {
+			diag := diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[0].span,
+				"abs() can only be called on signed numeric values",
+			)
+			if arg_has_type {
+				diagnostics.note(diag, "this value is a %s", arg_type)
+			}
+		}
+
+		// FIXME: create some sort of evaluate-once construct that gets handled during MIR lowering
+		// Without it, this behaves like a macro, i.e. evaluate the argument multiple times
+		ternary := new(hir.Condition_Expr, ts.output.allocator)
+		cond := new(hir.Binop_Expr, ts.output.allocator)
+		zero := new(hir.Const_Expr, ts.output.allocator)
+		negative := new(hir.Unary_Expr, ts.output.allocator)
+		ternary^ = {
+			span      = callish.span,
+			condition = cond,
+			if_true   = negative,
+			if_false  = arg,
+			type      = arg_type,
+			unit      = arg_unit,
+		}
+		cond^ = {
+			span = callish.span,
+			op   = .Less,
+			lhs  = arg,
+			rhs  = zero,
+		}
+		zero^ = {
+			span  = common.collapse_span_to_end(callish.span),
+			value = hir.Zero_Of{arg_type},
+			type  = arg_type,
+			unit  = arg_unit,
+		}
+		negative^ = {
+			span = callish.span,
+			op   = .Negate,
+			expr = arg,
+		}
+		return ternary
+
 	case .PtrAdd:
 		if !_check_arity("ptr_add", callish.span, arg_exprs, 2) {
 			return poison(ts, callish.span)

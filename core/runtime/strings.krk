@@ -1,6 +1,30 @@
+import core::bootstrap/clib;
 import core::unsafe;
 
 struct RawString {
 	data: unsafe.Pointer(Byte);
 	length: UInt64;
+}
+
+
+func raw_string_index(str: RawString, idx: Int) -> Byte {
+	\\ TODO: bounds checking
+	return unsafe.ptr_add(str.data, idx)^;
+}
+
+func raw_string_slice(str: RawString, start: Int, end: Int, by: Int) -> RawString {
+	\\ TODO: bounds checking
+	let result: RawString = ...;
+	result.length = UInt64((end - start) // abs(by));
+	result.data = clib.malloc(result.length) as unsafe.Pointer(Byte);
+	loop
+		let old_idx = start,
+		let new_idx = 0,
+		while old_idx < end,
+		step old_idx += by,
+		step new_idx += 1,
+	{
+		unsafe.ptr_add(result.data, new_idx)^ = unsafe.ptr_add(str.data, old_idx);
+	}
+	return result;
 }
