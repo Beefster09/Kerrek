@@ -300,53 +300,66 @@ _poisoned_expression :: proc(expr: hir.Expression) -> bool {
 _poisoned_block :: proc(block: ^hir.Block) -> bool {
 	if block == nil {return false}
 	for stmt in block.body {
-		switch node in stmt {
-		case ^hir.Poison:
-			when ODIN_DEBUG {diagnostics.emit(
-					.Leftover_Poison,
-					node.span,
-					"poison node remains in HIR",
-				)}
+		if _poisoned_statement(stmt) {
 			return true
-		case ^hir.Block:
-			if _poisoned_block(node) {return true}
-		case ^hir.Local_Variable:
-			if _poisoned_expression(node.expr) ||
-			   _poisoned_annotations(node.annotations) {return true}
-		case ^hir.Return_Statement:
-			if _poisoned_expression(node.value) {return true}
-		case ^hir.Expr_Statement:
-			if _poisoned_expression(node.expr) {return true}
-		case ^hir.Assign_Statement:
-			for expr in node.dests {if _poisoned_expression(expr) {return true}}
-			for expr in node.exprs {if _poisoned_expression(expr) {return true}}
-		case ^hir.If_Statement:
-			if _poisoned_expression(node.condition) || _poisoned_block(node.body) {return true}
-			switch alt in node.alt {
-			case ^hir.Block:
-				if _poisoned_block(alt) {return true}
-			case ^hir.If_Statement:
-				if _poisoned_if(alt) {return true}
-			}
-		case ^hir.Each_Loop:
-			if node.index != nil && _poisoned_expression(node.index.expr) ||
-			   node.value != nil && _poisoned_expression(node.value.expr) ||
-			   _poisoned_block(node.body) {return true}
-			switch over in node.over {
-			case hir.Expression:
-				if _poisoned_expression(over) {return true}
-			case ^hir.Range_Expr:
-				if _poisoned_expression(over.start) || _poisoned_expression(over.end) {return true}
-			}
-		case ^hir.Step_Loop:
-			if _poisoned_expression(node.condition) || _poisoned_block(node.body) {return true}
-			for init in node.init {if _poisoned_expression(init.expr) {return true}}
-			for step in node.steps {
-				for expr in step.dests {if _poisoned_expression(expr) {return true}}
-				for expr in step.exprs {if _poisoned_expression(expr) {return true}}
-			}
 		}
 	}
+	return false
+}
+
+_poisoned_statement :: proc(stmt: hir.Statement) -> bool {
+
+	switch node in stmt {
+	case ^hir.Poison:
+		when ODIN_DEBUG {diagnostics.emit(
+				.Leftover_Poison,
+				node.span,
+				"poison node remains in HIR",
+			)}
+		return true
+	case ^hir.Block:
+		if _poisoned_block(node) {return true}
+	case ^hir.Local_Variable:
+		if _poisoned_expression(node.expr) || _poisoned_annotations(node.annotations) {return true}
+	case ^hir.Return_Statement:
+		if _poisoned_expression(node.value) {return true}
+	case ^hir.Expr_Statement:
+		if _poisoned_expression(node.expr) {return true}
+	case ^hir.Assign_Statement:
+		if _poisoned_expression(node.dest) {return true}
+		if _poisoned_expression(node.expr) {return true}
+	case ^hir.Compound_Assign_Statement:
+		if _poisoned_expression(node.dest) {return true}
+		if _poisoned_expression(node.expr) {return true}
+	case ^hir.If_Statement:
+		if _poisoned_expression(node.condition) || _poisoned_block(node.body) {return true}
+		switch alt in node.alt {
+		case ^hir.Block:
+			if _poisoned_block(alt) {return true}
+		case ^hir.If_Statement:
+			if _poisoned_if(alt) {return true}
+		}
+	case ^hir.Each_Loop:
+		if node.index != nil && _poisoned_expression(node.index.expr) ||
+		   node.value != nil && _poisoned_expression(node.value.expr) ||
+		   _poisoned_block(node.body) {return true}
+		switch over in node.over {
+		case hir.Expression:
+			if _poisoned_expression(over) {return true}
+		case ^hir.Range_Expr:
+			if _poisoned_expression(over.start) || _poisoned_expression(over.end) {return true}
+		}
+	case ^hir.Step_Loop:
+		if _poisoned_expression(node.condition) || _poisoned_block(node.body) {return true}
+		for init in node.init {if _poisoned_expression(init.expr) {return true}}
+		for step in node.pre_steps {
+			if _poisoned_statement(step) {return true}
+		}
+		for step in node.post_steps {
+			if _poisoned_statement(step) {return true}
+		}
+	}
+
 	return false
 }
 

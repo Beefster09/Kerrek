@@ -22,12 +22,32 @@ Parser_State :: struct {
 	error_count: int,
 }
 
-_peek :: proc "contextless" (ps: ^Parser_State, offset := 0) -> (lexer.Token, bool) {
+_peek :: proc {
+	_peek_one,
+	_peek_many,
+}
+
+_peek_one :: proc "contextless" (ps: ^Parser_State, offset := 0) -> (lexer.Token, bool) {
 	index := ps.cur_token + offset
 	if 0 <= index && index < len(ps.tokens) {
 		return ps.tokens[index], true
 	}
 	return {}, false
+}
+
+_peek_many :: proc "contextless" (
+	ps: ^Parser_State,
+	offset: int,
+	count: int,
+) -> (
+	[]lexer.Token,
+	bool,
+) {
+	index := ps.cur_token + offset
+	if 0 <= index && index + count < len(ps.tokens) {
+		return ps.tokens[index:index + count], true
+	}
+	return nil, false
 }
 
 _pop :: proc "contextless" (ps: ^Parser_State) -> (lexer.Token, bool) {
@@ -110,6 +130,20 @@ _match :: proc(ps: ^Parser_State, expected: ..union {
 	results := ps.tokens[ps.cur_token:ps.cur_token + advance_by]
 	ps.cur_token += advance_by
 	return results, true
+}
+
+_match_any :: proc(ps: ^Parser_State, possibilities: ..union {
+		Punctuation,
+		Keyword,
+		Directive,
+	}) -> (lexer.Token, bool) {
+	if #force_inline _would_match_any(ps, ..possibilities) {
+		result := ps.tokens[ps.cur_token]
+		ps.cur_token += 1
+		return result, true
+	} else {
+		return {}, false
+	}
 }
 
 _would_match :: proc(ps: ^Parser_State, expected: ..union {

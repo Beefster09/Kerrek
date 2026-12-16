@@ -16,7 +16,7 @@ contexts:
       push: import_statement
     - match: '\b(if|else|while|where)\b'
       scope: keyword.control.conditional.kerrek
-    - match: '\b(loop|step|in|continue|break|return|fail|recover|defer|with)\b'
+    - match: '\b(loop|step|by|in|continue|break|return|fail|recover|defer|with)\b'
       scope: keyword.control.kerrek
     - match: '\b(reinterpret|as|is_not|is|and|or|not|mod|per)\b'
       scope: keyword.operator.word.kerrek

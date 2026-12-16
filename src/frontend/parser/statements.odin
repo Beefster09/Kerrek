@@ -74,60 +74,7 @@ _statement :: proc(ps: ^Parser_State) -> ast.Statement {
 		return _loop(ps)
 
 	case:
-		expr := _expr(ps)
-		if expr == nil {
-			_error_here(ps, "invalid start of statement")
-			_attempt_recovery(ps)
-			return nil
-		}
-
-		lvalues := make([dynamic]ast.Expression)
-		append(&lvalues, expr)
-		for _just_match(ps, Punctuation.Comma) {
-			lvalue := _expr(ps)
-			if lvalue == nil {
-				_error_here(ps, "expected an expression after the comma")
-				_attempt_recovery(ps)
-				return nil
-			}
-			append(&lvalues, lvalue)
-		}
-
-		if _just_match(ps, Punctuation.Assign) {
-			rvalues := make([dynamic]ast.Expression)
-			for {
-				rvalue := _expr(ps)
-				if rvalue == nil {
-					_error_here(ps, "expected an expression here")
-					_attempt_recovery(ps)
-					return nil
-				}
-				append(&rvalues, rvalue)
-				if !_just_match(ps, Punctuation.Comma) {
-					break
-				}
-			}
-			assignment := new(ast.Assign_Statement)
-			assignment^ = {
-				span  = common.merge_spans(
-					ast.expression_span(expr),
-					ast.expression_span(rvalues[len(rvalues) - 1]),
-				),
-				dests = lvalues[:],
-				exprs = rvalues[:],
-			}
-			stmt = assignment
-		} else if len(lvalues) != 1 {
-			_error_here(ps, "expected an assignment here")
-			return nil
-		} else {
-			expr_stmt := new(ast.Expr_Statement)
-			expr_stmt^ = {
-				span = ast.expression_span(expr),
-				expr = expr,
-			}
-			stmt = expr_stmt
-		}
+		stmt = _simple_stmt(ps)
 	}
 
 	if stmt == nil {
@@ -141,6 +88,59 @@ _statement :: proc(ps: ^Parser_State) -> ast.Statement {
 	return nil
 }
 
+_simple_stmt :: proc(ps: ^Parser_State) -> ast.Statement {
+	expr := _expr(ps)
+	if expr == nil {
+		_error_here(ps, "expected a simple statement here")
+		_attempt_recovery(ps)
+		return nil
+	}
+
+	lookahead, lookahead_ok := _peek(ps, 0, 2)
+	if lookahead_ok {
+		if op, op_ok := _binary_op(lookahead[0]);
+		   op_ok && lookahead[1].what == Punctuation.Assign {
+			ps.cur_token += 2
+			rhs := _expr(ps)
+			if rhs == nil {
+				_error_here(ps, "expected an expression here")
+				_attempt_recovery(ps)
+				return nil
+			}
+			assignment := new(ast.Compound_Assign_Statement)
+			assignment^ = {
+				span = common.merge_spans(ast.span(expr), ast.span(rhs)),
+				op   = op,
+				dest = expr,
+				expr = rhs,
+			}
+			return assignment
+		}
+	}
+
+	if _just_match(ps, Punctuation.Assign) {
+		rvalue := _expr(ps)
+		if rvalue == nil {
+			_error_here(ps, "expected an expression here")
+			_attempt_recovery(ps)
+			return nil
+		}
+		assignment := new(ast.Assign_Statement)
+		assignment^ = {
+			span = common.merge_spans(ast.span(expr), ast.span(rvalue)),
+			dest = expr,
+			expr = rvalue,
+		}
+		return assignment
+	}
+
+	expr_stmt := new(ast.Expr_Statement)
+	expr_stmt^ = {
+		span = ast.span(expr),
+		expr = expr,
+	}
+	return expr_stmt
+}
 
 _if :: proc(ps: ^Parser_State) -> ^ast.If_Statement {
 	if_tok, ok := _pop(ps)
@@ -179,5 +179,147 @@ _loop :: proc(ps: ^Parser_State) -> ast.Statement {
 	loop_tok, ok := _pop(ps)
 	assert(ok && loop_tok.what == Keyword.Loop)
 
-	return nil
+	label: Maybe(ast.Name)
+	if m, ok := _match(ps, Punctuation.LSquare, M.Identifier, Punctuation.RSquare); ok {
+		label = _name(m[1])
+	}
+
+	_each_loop :: proc(
+		ps: ^Parser_State,
+		loop_kw_span: common.Span,
+		label: Maybe(ast.Name),
+		index: Maybe(ast.Name),
+		value: ast.Name,
+	) -> ^ast.Each_Loop {
+		first := _expr(ps)
+
+		over: type_of(ast.Each_Loop{}.over)
+		if range_tok, ok := _match_any(ps, Punctuation.RangeExcl, Punctuation.RangeIncl); ok {
+			end := _expr(ps)
+			by: ast.Expression
+			if _just_match(ps, Keyword.By) {
+				by = _expr(ps)
+			}
+			range := new(ast.Range_Expr)
+			range^ = {
+				span      = common.merge_spans(
+					ast.span(first),
+					ast.span(end) if by == nil else ast.span(by),
+				),
+				start     = first,
+				end       = end,
+				by        = by,
+				inclusive = range_tok.what == Punctuation.RangeIncl,
+			}
+			over = range
+		} else {
+			over = first
+		}
+
+		body := _block(ps)
+
+		loop := new(ast.Each_Loop)
+		loop^ = {
+			span  = common.merge_spans(loop_kw_span, body.span),
+			label = label,
+			index = index,
+			value = value,
+			over  = over,
+			body  = body,
+		}
+		return loop
+	}
+
+	if m, ok := _match(ps, M.Identifier, Punctuation.Comma, M.Identifier, Keyword.In); ok {
+		return _each_loop(ps, loop_tok.span, label, _name(m[0]), _name(m[2]))
+	} else if m, ok := _match(ps, M.Identifier, Keyword.In); ok {
+		return _each_loop(ps, loop_tok.span, label, nil, _name(m[0]))
+	}
+
+	inits := make([dynamic]^ast.Local_Variable)
+	steps := make([dynamic]ast.Statement)
+	condition: ast.Expression
+	condition_position: common.Loop_Condition_Position
+
+	more_ok := true
+
+	for more_ok && _would_match(ps, Keyword.Let) {
+		decl := _const_or_var(ps, ast.Local_Variable)
+		if decl == nil {
+			return nil
+		}
+		append(&inits, decl)
+		if !_just_match(ps, Punctuation.Comma) {
+			more_ok = false
+		}
+	}
+
+	for more_ok && _just_match(ps, Keyword.Step) {
+		stmt := _statement(ps)
+		if stmt == nil {
+			return nil
+		}
+		append(&steps, stmt)
+		if !_just_match(ps, Punctuation.Comma) {
+			more_ok = false
+		}
+	}
+
+	pre_cond_at := len(steps)
+	if more_ok && _just_match(ps, Keyword.While) {
+		condition_position = .Before
+		condition = _expr(ps)
+		if condition == nil {
+			return nil
+		}
+		if !_just_match(ps, Punctuation.Comma) {
+			more_ok = false
+		}
+	}
+
+	for more_ok && _just_match(ps, Keyword.Step) {
+		stmt := _simple_stmt(ps)
+		if stmt == nil {
+			return nil
+		}
+		append(&steps, stmt)
+		if !_just_match(ps, Punctuation.Comma) {
+			more_ok = false
+		}
+	}
+
+	body := _block(ps)
+	if body == nil {
+		return nil
+	}
+
+	if _just_match(ps, Keyword.While) {
+		if condition_position == .Before {
+			_error_here(ps, "loop condition can be before or after the body, not both")
+		}
+		condition_position = .After
+		condition = _expr(ps)
+		if condition == nil {
+			return nil
+		}
+		if !_end_of_statement(ps) {
+			return nil
+		}
+	}
+
+	loop := new(ast.Step_Loop)
+	loop^ = {
+		span       = common.merge_spans(
+			loop_tok.span,
+			ast.span(condition) if condition_position == .After else body.span,
+		),
+		label      = label,
+		init       = inits[:],
+		pre_steps  = steps[:pre_cond_at],
+		post_steps = steps[pre_cond_at:],
+		condition  = condition,
+		cond_pos   = condition_position,
+		body       = body,
+	}
+	return loop
 }

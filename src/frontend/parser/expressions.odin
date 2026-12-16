@@ -272,7 +272,7 @@ _index_argument :: proc(ps: ^Parser_State) -> ast.Index_Argument {
 
 	first, last: common.Span
 
-	if !_would_match_any(ps, Punctuation.DDot, Keyword.Step) {
+	if !_would_match_any(ps, Punctuation.DDot, Keyword.By) {
 		start = _expr(ps)
 		if start == nil {
 			_error_here(ps, "expected an expression here (before ..)")
@@ -284,7 +284,7 @@ _index_argument :: proc(ps: ^Parser_State) -> ast.Index_Argument {
 
 	if ddot, ok := _match(ps, Punctuation.DDot); ok {
 		is_slice = true
-		if !_would_match_any(ps, Punctuation.Comma, Punctuation.RSquare, Keyword.Step) {
+		if !_would_match_any(ps, Punctuation.Comma, Punctuation.RSquare, Keyword.By) {
 			end = _expr(ps)
 			if end == nil {
 				_error_here(ps, "expected an expression here (after ..)")
@@ -302,7 +302,7 @@ _index_argument :: proc(ps: ^Parser_State) -> ast.Index_Argument {
 		}
 	}
 
-	if kw, ok := _match(ps, Keyword.Step); ok {
+	if kw, ok := _match(ps, Keyword.By); ok {
 		is_slice = true
 		step = _expr(ps)
 		if step == nil {
@@ -443,14 +443,15 @@ _binop_expr :: proc(
 ) -> ast.Expression {
 	result := lhs
 	for {
-		op_tok1, has_op1 := _peek(ps)
+		lookahead, has_op1 := _peek(ps, 0, 2)
 		if !has_op1 {
 			return result
 		}
-		op, has_binary_op := _binary_op(op_tok1)
-		if !has_binary_op {
+		op, has_binary_op := _binary_op(lookahead[0])
+		if !has_binary_op || lookahead[1].what == Punctuation.Assign {
 			return result
 		}
+		op_tok1 := lookahead[0]
 		prec1 := BINOPS_PRECEDENCE[op].prec
 		if prec1 < min_precedence {
 			return result
@@ -495,7 +496,7 @@ _binop_expr :: proc(
 
 		binop := new(ast.Binop_Expr)
 		binop^ = {
-			span = common.merge_spans(ast.expression_span(result), ast.expression_span(rhs)),
+			span = common.merge_spans(ast.span(result), ast.span(rhs)),
 			op   = op,
 			lhs  = result,
 			rhs  = rhs,

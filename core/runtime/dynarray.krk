@@ -42,17 +42,17 @@ func raw_dynarr_index(arr: RawDynamicArray, idx: Int, elem_size: UInt64) -> unsa
 	return unsafe.ptr_add(arr.data, UInt64(idx) * elem_size);
 }
 
-func raw_dynarr_slice(arr: RawDynamicArray, start: Int, end: Int, by: Int, elem_size: UInt64) -> RawView1 {
+func raw_dynarr_slice(arr: RawDynamicArray, start: Int, end: Int, interval: Int, elem_size: UInt64) -> RawView1 {
 	\\ TODO: bounds checks
 	let result: RawView1 = ...;
-	if by > 0 {
+	if interval > 0 {
 		result.data = unsafe.ptr_add(arr.data, UInt64(start) * elem_size);
-		result.size = UInt64((end - start) // by);
-		result.stride = Int64(elem_size) * Int64(by);
-	} else if by < 0 {
-		result.data = unsafe.ptr_add(arr.data, UInt64(end + by - 1) * elem_size);
-		result.size = UInt64((end - start) // -by);
-		result.stride = Int64(elem_size) * Int64(by);
+		result.size = UInt64((end - start) // interval);
+		result.stride = Int64(elem_size) * Int64(interval);
+	} else if interval < 0 {
+		result.data = unsafe.ptr_add(arr.data, UInt64(end + interval - 1) * elem_size);
+		result.size = UInt64((end - start) // -interval);
+		result.stride = Int64(elem_size) * Int64(interval);
 	} else {
 		\\ panic()
 		return zero;

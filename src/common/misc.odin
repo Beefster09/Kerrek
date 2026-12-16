@@ -113,10 +113,10 @@ Pointer_Ownership :: enum {
 	Unsafe,
 }
 
-Step_Loop_Order :: enum {
-	Cond_Body_Step, // traditional 3-clause for
-	Step_Cond_Body, // while (x = next())
-	Body_Cond_Step, // do ... while
+Loop_Condition_Position :: enum {
+	Neither,
+	Before,
+	After,
 }
 
 Unary_Op :: enum {
@@ -181,22 +181,22 @@ UNARY_OP_STRINGS := [Unary_Op]string {
 
 @(rodata)
 BINARY_OP_STRINGS := [Binary_Op]string {
-	.Add           = "+",
-	.Subtract      = "-",
-	.Multiply      = "*",
-	.True_Divide   = "/",
+	.Add             = "+",
+	.Subtract        = "-",
+	.Multiply        = "*",
+	.True_Divide     = "/",
 	.Truncate_Divide = "//",
-	.Remainder     = "%",
-	.Modulo        = "mod",
-	.Power         = "**",
-	.Equal         = "==",
-	.Not_Equal     = "!=",
-	.Less          = "<",
-	.Less_Equal    = "<=",
-	.Greater       = ">",
-	.Greater_Equal = ">=",
-	.Is            = "is",
-	.Is_Not        = "is_not",
-	.And           = "and",
-	.Or            = "or",
+	.Remainder       = "%",
+	.Modulo          = "mod",
+	.Power           = "**",
+	.Equal           = "==",
+	.Not_Equal       = "!=",
+	.Less            = "<",
+	.Less_Equal      = "<=",
+	.Greater         = ">",
+	.Greater_Equal   = ">=",
+	.Is              = "is",
+	.Is_Not          = "is_not",
+	.And             = "and",
+	.Or              = "or",
 }

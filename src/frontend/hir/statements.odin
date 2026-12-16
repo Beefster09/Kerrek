@@ -10,6 +10,7 @@ Statement :: union {
 	^Return_Statement,
 	^Expr_Statement,
 	^Assign_Statement,
+	^Compound_Assign_Statement,
 	^Block,
 	^Poison,
 }
@@ -29,6 +30,8 @@ statement_span :: proc "contextless" (stmt: Statement) -> Span {
 	case ^Expr_Statement:
 		return stmt.span
 	case ^Assign_Statement:
+		return stmt.span
+	case ^Compound_Assign_Statement:
 		return stmt.span
 	case ^Block:
 		return stmt.span
@@ -59,9 +62,16 @@ Expr_Statement :: struct {
 }
 
 Assign_Statement :: struct {
-	span:  Span,
-	dests: []Expression,
-	exprs: []Expression,
+	span: Span,
+	dest: Expression,
+	expr: Expression,
+}
+
+Compound_Assign_Statement :: struct {
+	span: Span,
+	op:   common.Binary_Op,
+	dest: Expression,
+	expr: Expression,
 }
 
 Block :: struct {
@@ -98,12 +108,12 @@ Range_Expr :: struct {
 }
 
 Step_Loop :: struct {
-	span:      Span,
-	init:      []Local_Variable,
-	steps:     []Assign_Statement,
-	condition: Expression,
-	body:      ^Block,
-	order:     Step_Loop_Order,
+	span:       Span,
+	label:      Maybe(Name),
+	init:       []^Local_Variable,
+	pre_steps:  []Statement,
+	post_steps: []Statement,
+	condition:  Expression,
+	cond_pos:   common.Loop_Condition_Position,
+	body:       ^Block,
 }
-
-Step_Loop_Order :: common.Step_Loop_Order

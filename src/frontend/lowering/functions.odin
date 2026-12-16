@@ -216,6 +216,8 @@ _lower_block :: proc(
 			}
 		case ^hir.Assign_Statement:
 			_lower_assign(fb, stmt)
+		case ^hir.Compound_Assign_Statement:
+			_lower_compound_assign(fb, stmt)
 
 		case ^hir.Return_Statement:
 			result: mir.Operand
@@ -275,16 +277,17 @@ _lower_if_stmt :: proc(fb: ^Func_Builder, stmt: ^hir.If_Statement) -> (after_blo
 }
 
 _lower_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Assign_Statement) {
-	if len(stmt.dests) != 1 || len(stmt.exprs) != 1 {
-		panic("TODO: multiple assignment")
-	}
+	dest := mir.as_writable_operand(_lower_expression(fb, stmt.dest))
 
-
-	dest := mir.as_writable_operand(_lower_expression(fb, stmt.dests[0]))
-
-	if analysis.is_static_zero(stmt.exprs[0]) {
+	if analysis.is_static_zero(stmt.expr) {
 		_append_ops(fb, mir.Clear{dest = dest})
 	} else {
-		_append_ops(fb, mir.Set{dest = dest, value = _lower_expression(fb, stmt.exprs[0])})
+		_append_ops(fb, mir.Set{dest = dest, value = _lower_expression(fb, stmt.expr)})
 	}
+}
+
+_lower_compound_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Compound_Assign_Statement) {
+	dest := mir.as_writable_operand(_lower_expression(fb, stmt.dest))
+
+	panic("TODO: compound assignments")
 }
