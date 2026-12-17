@@ -244,6 +244,8 @@ _poisoned_expression :: proc(expr: hir.Expression) -> bool {
 				"poison node remains in HIR",
 			)}
 		return true
+	case ^hir.Evaluate_Once:
+		return _poisoned_expression(node.expr)
 	case ^hir.Field_Access_Expr:
 		return _poisoned_expression(node.base)
 	case ^hir.Enum_Value:
@@ -326,9 +328,6 @@ _poisoned_statement :: proc(stmt: hir.Statement) -> bool {
 	case ^hir.Expr_Statement:
 		if _poisoned_expression(node.expr) {return true}
 	case ^hir.Assign_Statement:
-		if _poisoned_expression(node.dest) {return true}
-		if _poisoned_expression(node.expr) {return true}
-	case ^hir.Compound_Assign_Statement:
 		if _poisoned_expression(node.dest) {return true}
 		if _poisoned_expression(node.expr) {return true}
 	case ^hir.If_Statement:

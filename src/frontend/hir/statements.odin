@@ -10,7 +10,6 @@ Statement :: union {
 	^Return_Statement,
 	^Expr_Statement,
 	^Assign_Statement,
-	^Compound_Assign_Statement,
 	^Block,
 	^Poison,
 }
@@ -30,8 +29,6 @@ statement_span :: proc "contextless" (stmt: Statement) -> Span {
 	case ^Expr_Statement:
 		return stmt.span
 	case ^Assign_Statement:
-		return stmt.span
-	case ^Compound_Assign_Statement:
 		return stmt.span
 	case ^Block:
 		return stmt.span
@@ -63,13 +60,6 @@ Expr_Statement :: struct {
 
 Assign_Statement :: struct {
 	span: Span,
-	dest: Expression,
-	expr: Expression,
-}
-
-Compound_Assign_Statement :: struct {
-	span: Span,
-	op:   common.Binary_Op,
 	dest: Expression,
 	expr: Expression,
 }

@@ -14,6 +14,7 @@ Func_Builder :: struct {
 	locals:           [dynamic]mir.Local_Var_Def,
 	vars_by_sym_id:   map[common.Symbol_ID]mir.Local_Var,
 	params_by_sym_id: map[common.Symbol_ID]mir.Parameter,
+	once_results:     map[hir.Evaluate_Once_Key]mir.Operand,
 	blocks:           [dynamic]WIP_Block,
 	current_block_id: mir.Block_ID,
 	next_order_key:   u64,
@@ -33,6 +34,7 @@ lower_func :: proc(ctx: ^Translation_Context, fn: ^hir.Func_Definition) -> mir.F
 		locals           = make([dynamic]mir.Local_Var_Def, ctx.allocator),
 		vars_by_sym_id   = make(map[common.Symbol_ID]mir.Local_Var, context.temp_allocator),
 		params_by_sym_id = make(map[common.Symbol_ID]mir.Parameter, context.temp_allocator),
+		once_results     = make(map[hir.Evaluate_Once_Key]mir.Operand, context.temp_allocator),
 		blocks           = make([dynamic]WIP_Block, context.temp_allocator),
 		next_order_key   = 1,
 	}
@@ -216,8 +218,6 @@ _lower_block :: proc(
 			}
 		case ^hir.Assign_Statement:
 			_lower_assign(fb, stmt)
-		case ^hir.Compound_Assign_Statement:
-			_lower_compound_assign(fb, stmt)
 
 		case ^hir.Return_Statement:
 			result: mir.Operand
@@ -284,10 +284,4 @@ _lower_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Assign_Statement) {
 	} else {
 		_append_ops(fb, mir.Set{dest = dest, value = _lower_expression(fb, stmt.expr)})
 	}
-}
-
-_lower_compound_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Compound_Assign_Statement) {
-	dest := mir.as_writable_operand(_lower_expression(fb, stmt.dest))
-
-	panic("TODO: compound assignments")
 }

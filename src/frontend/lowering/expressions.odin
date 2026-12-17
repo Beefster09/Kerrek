@@ -16,6 +16,15 @@ import "../mir"
 
 _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operand {
 	switch node in expr {
+	case ^hir.Evaluate_Once:
+		if result, exists := fb.once_results[node.key]; exists {
+			return result
+		} else {
+			result := _lower_expression(fb, node.expr)
+			fb.once_results[node.key] = result
+			return result
+		}
+
 	case ^hir.Const_Expr:
 		return _lower_constant(fb, node)
 

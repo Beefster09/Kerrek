@@ -50,93 +50,16 @@ build_block :: proc(
 			append(&body, out)
 
 		case ^ast.Assign_Statement:
-			dest: hir.Expression
-			switch d in evaluate(ts, stmt.dest, &locals) {
-			case Comptime_Value:
-				diagnostics.emit(
-					.Invalid_Assign_Destination,
-					ast.span(stmt.dest),
-					"constants are not assignable",
-				)
-				continue process_stmts
-			case hir.Expression:
-				if _is_writable_here(ts, d, func, outer_scope) {
-					dest = d
-				} else {
-					// is_writable_here already emitted diagnostics
-					continue process_stmts
-				}
-			case ^resolver.Import:
-				diagnostics.emit(
-					.Invalid_Assign_Destination,
-					ast.span(stmt.dest),
-					"imports are not assignable",
-				)
-				continue process_stmts
-			case ^resolver.Builtin:
-				diagnostics.emit(
-					.Invalid_Assign_Destination,
-					ast.span(stmt.dest),
-					"builtins are not assignable",
-				)
-				continue process_stmts
+			assignment := _assign_stmt(ts, stmt, func, &locals)
+			if assignment != nil {
+				append(&body, assignment)
 			}
-
-			lhs_type, lhs_unit, lhs_type_ok := hir.type_and_unit(dest)
-			value, value_ok := build_expr(
-				ts,
-				stmt.expr,
-				&locals,
-				type_hint = lhs_type if lhs_type_ok else nil,
-			)
-
-			rhs_type, rhs_unit, rhs_type_ok := hir.type_and_unit(value)
-
-			if !rhs_type_ok {
-				diagnostics.emit(
-					.Assignment_Arity_Mismatch,
-					ast.span(stmt.expr),
-					"this expression does not return a value",
-				)
-				continue process_stmts
-			}
-
-			if !is_assignable_to(lhs_type, rhs_type) {
-				diag := diagnostics.emit(
-					.Assignment_Type_Mismatch,
-					ast.span(stmt.expr),
-					"this expression is not assignable to %s",
-					lhs_type,
-				)
-				diagnostics.note(diag, "the type of this expression is %s", rhs_type)
-				continue process_stmts
-			}
-
-			// TODO: implicit unit scaling
-
-			if !types_equal(lhs_type, rhs_type) {
-				cast_expr := new(hir.Cast_Expr, ts.output.allocator)
-				cast_expr^ = {
-					span = ast.span(stmt.expr),
-					expr = value,
-					kind = .Conversion,
-					to   = lhs_type,
-					type = lhs_type,
-					unit = lhs_unit,
-				}
-				value = cast_expr
-			}
-
-			assignment := new(hir.Assign_Statement, ts.output.allocator)
-			assignment^ = {
-				span = stmt.span,
-				dest = dest,
-				expr = value,
-			}
-			append(&body, assignment)
 
 		case ^ast.Compound_Assign_Statement:
-			diagnostics.emit(.Not_Implemented, stmt.span, "TODO: compound assignment")
+			assignment := _compound_assign_stmt(ts, stmt, func, &locals)
+			if assignment != nil {
+				append(&body, assignment)
+			}
 
 		case ^ast.Local_Variable:
 			same_name := false
@@ -398,7 +321,168 @@ _build_var :: proc(
 	return result
 }
 
-_is_writable_here :: proc(
+_assign_stmt :: proc(
+	ts: ^Translation_State,
+	stmt: ^ast.Assign_Statement,
+	func: ^resolver.Function,
+	scope: resolver.Scope,
+) -> ^hir.Assign_Statement {
+	dest: hir.Expression
+	switch d in evaluate(ts, stmt.dest, scope) {
+	case Comptime_Value:
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			ast.span(stmt.dest),
+			"constants are not assignable",
+		)
+		return nil
+	case hir.Expression:
+		if is_writable_here(ts, d, func, scope) {
+			dest = d
+		} else {
+			// is_writable_here already emitted diagnostics
+			return nil
+		}
+	case ^resolver.Import:
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			ast.span(stmt.dest),
+			"imports are not assignable",
+		)
+		return nil
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			ast.span(stmt.dest),
+			"builtins are not assignable",
+		)
+		return nil
+	}
+
+	lhs_type, _, lhs_type_ok := hir.type_and_unit(dest)
+	value, value_ok := build_expr(
+		ts,
+		stmt.expr,
+		scope,
+		type_hint = lhs_type if lhs_type_ok else nil,
+	)
+
+	return _assign_common(ts, stmt.span, dest, value)
+}
+
+_compound_assign_stmt :: proc(
+	ts: ^Translation_State,
+	stmt: ^ast.Compound_Assign_Statement,
+	func: ^resolver.Function,
+	scope: resolver.Scope,
+) -> ^hir.Assign_Statement {
+	synthetic_binop := ast.Binop_Expr {
+		span = stmt.span,
+		op   = stmt.op,
+		lhs  = stmt.dest,
+		rhs  = stmt.expr,
+	}
+	dest, value: hir.Expression
+	inner_dest: ^hir.Expression
+	switch binop_result in _eval_binop(ts, &synthetic_binop, scope) {
+	case Comptime_Value:
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			ast.span(stmt.dest),
+			"constants are not assignable",
+		)
+		return nil
+	case hir.Expression:
+		value = binop_result
+		#partial switch expr in binop_result {
+		case ^hir.Binop_Expr:
+			dest = expr.lhs
+			inner_dest = &expr.lhs
+
+		case ^hir.Power_Expr:
+			// algebraic exponentiation
+			dest = expr.base
+			inner_dest = &expr.base
+
+		case ^hir.Condition_Expr:
+			// boolean multiplication
+			dest = expr.if_true
+			inner_dest = &expr.if_true
+
+		case ^hir.Poison, nil:
+			return nil
+		case:
+			fmt.panicf("invalid expr result of binop: %T", reflect.get_union_variant(expr))
+		}
+	case ^resolver.Import, ^resolver.Builtin:
+		unreachable()
+	}
+
+	once := new(hir.Evaluate_Once, ts.output.allocator)
+	assignment := new(hir.Assign_Statement, ts.output.allocator)
+	once^ = {
+		expr = dest,
+		key  = transmute(hir.Evaluate_Once_Key)once,
+	}
+	inner_dest^ = once
+
+	return _assign_common(ts, stmt.span, dest, once)
+}
+
+_assign_common :: proc(
+	ts: ^Translation_State,
+	full_span: common.Span,
+	dest, value: hir.Expression,
+) -> ^hir.Assign_Statement {
+	value := value
+	lhs_type, lhs_unit, lhs_type_ok := hir.type_and_unit(dest)
+	rhs_type, rhs_unit, rhs_type_ok := hir.type_and_unit(value)
+
+	if !rhs_type_ok {
+		diagnostics.emit(
+			.Assignment_Arity_Mismatch,
+			hir.span(value),
+			"this expression does not return a value",
+		)
+		return nil
+	}
+
+	if !is_assignable_to(lhs_type, rhs_type) {
+		diag := diagnostics.emit(
+			.Assignment_Type_Mismatch,
+			hir.span(value),
+			"this expression is not assignable to %s",
+			lhs_type,
+		)
+		diagnostics.note(diag, "the type of this expression is %s", rhs_type)
+		return nil
+	}
+
+	// TODO: implicit unit scaling
+
+	if !types_equal(lhs_type, rhs_type) {
+		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
+		cast_expr^ = {
+			span = hir.span(value),
+			expr = value,
+			kind = .Conversion,
+			to   = lhs_type,
+			type = lhs_type,
+			unit = lhs_unit,
+		}
+		value = cast_expr
+	}
+
+	assignment := new(hir.Assign_Statement, ts.output.allocator)
+	assignment^ = {
+		span = full_span,
+		dest = dest,
+		expr = value,
+	}
+	return assignment
+}
+
+is_writable_here :: proc(
 	ts: ^Translation_State,
 	expr: hir.Expression,
 	func: ^resolver.Function,
@@ -444,7 +528,7 @@ _is_writable_here :: proc(
 		return true
 	case ^hir.Field_Access_Expr:
 		if scope_has_capabilities(scope) {
-			return _is_writable_here(ts, node.base, func, scope)
+			return is_writable_here(ts, node.base, func, scope)
 		} else {
 			diagnostics.emit(
 				.Invalid_Assign_Destination,
@@ -454,7 +538,7 @@ _is_writable_here :: proc(
 			)
 		}
 	case ^hir.Index_Expr:
-		return _is_writable_here(ts, node.collection, func, scope)
+		return is_writable_here(ts, node.collection, func, scope)
 	case ^hir.Const_Expr:
 		diagnostics.emit(
 			.Invalid_Assign_Destination,
@@ -544,6 +628,8 @@ _is_writable_here :: proc(
 	case ^hir.Dynamic_Call_Expr:
 		diagnostics.emit(.Invalid_Assign_Destination, node.span, "call results are not assignable")
 		return false
+	case ^hir.Evaluate_Once:
+		return is_writable_here(ts, node.expr, func, scope)
 	case hir.Type:
 		diag := diagnostics.emit(.Invalid_Assign_Destination, {}, "types are not assignable")
 		if is_pointer(node) {
