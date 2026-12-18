@@ -743,6 +743,18 @@ is_nilable :: proc(typ: Comptime_Type) -> bool {
 	return false
 }
 
+is_condition :: proc(type: hir.Type) -> bool {
+	#partial switch ct in type {
+	case hir.Primitive_Type:
+		return ct == .Boolean
+	case ^hir.Optional_Type:
+		return true
+	case ^hir.Pointer_Type:
+		return ct.ownership == .Weak
+	}
+	return false
+}
+
 fmt_comptime_type :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 	assert(arg.id == Comptime_Type)
 	switch verb {

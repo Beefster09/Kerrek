@@ -24,7 +24,7 @@ func raw_string_slice(str: RawString, start: Int, end: Int, interval: Int) -> Ra
 		step old_idx += interval,
 		step new_idx += 1,
 	{
-		unsafe.ptr_add(result.data, new_idx)^ = unsafe.ptr_add(str.data, old_idx);
+		unsafe.ptr_add(result.data, new_idx)^ = unsafe.ptr_add(str.data, old_idx)^;
 	}
 	return result;
 }

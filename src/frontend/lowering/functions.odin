@@ -206,10 +206,8 @@ _lower_block :: proc(
 		case ^hir.If_Statement:
 			_lower_if_stmt(fb, stmt)
 
-		case ^hir.Each_Loop:
-			panic("TODO: Each_Loop")
-		case ^hir.Step_Loop:
-			panic("TODO: Step_Loop")
+		case ^hir.Loop:
+			panic("TODO: Loops")
 
 		case ^hir.Local_Variable:
 			var := _new_var(fb, stmt)

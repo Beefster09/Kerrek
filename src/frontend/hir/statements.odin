@@ -4,8 +4,7 @@ import "../../common"
 
 Statement :: union {
 	^If_Statement,
-	^Each_Loop,
-	^Step_Loop,
+	^Loop,
 	^Local_Variable,
 	^Return_Statement,
 	^Expr_Statement,
@@ -18,9 +17,7 @@ statement_span :: proc "contextless" (stmt: Statement) -> Span {
 	switch stmt in stmt {
 	case ^If_Statement:
 		return stmt.span
-	case ^Each_Loop:
-		return stmt.span
-	case ^Step_Loop:
+	case ^Loop:
 		return stmt.span
 	case ^Local_Variable:
 		return stmt.span
@@ -79,25 +76,7 @@ If_Statement :: struct {
 	},
 }
 
-Each_Loop :: struct {
-	span:  Span,
-	index: ^Local_Variable,
-	value: ^Local_Variable,
-	over:  union {
-		Expression,
-		^Range_Expr,
-	},
-	body:  ^Block,
-}
-
-Range_Expr :: struct {
-	span:      Span,
-	start:     Expression,
-	end:       Expression,
-	inclusive: bool,
-}
-
-Step_Loop :: struct {
+Loop :: struct {
 	span:       Span,
 	label:      Maybe(Name),
 	init:       []^Local_Variable,

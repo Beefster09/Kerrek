@@ -62,35 +62,9 @@ build_block :: proc(
 			}
 
 		case ^ast.Local_Variable:
-			same_name := false
-			if name_expr, ok := util.chain_extract(stmt.expr, ast.Expression, ^ast.Name_Expr); ok {
-				same_name = name_expr.name.id == stmt.name.id
-			}
-
-			symbol := resolver.new_symbol(
-				ts.symbol_resolver,
-				resolver.Local_Variable,
-				stmt.name.id,
-			)
-			symbol.ast = stmt
-			symbol.state = .Processing
-			symbol.defined_in = func.defined_in
-
-			resolver.define_local(
-				&locals,
-				stmt.name,
-				symbol,
-				warn_shadowing = {} if same_name else {.Builtins, .Outer_Scopes},
-			)
-
-			variable := build_local_var(ts, stmt, &locals, symbol.id)
+			variable := _define_local_var(ts, stmt, func, &locals, outer_scope)
 			if variable != nil {
 				append(&body, variable)
-
-				symbol.hir = variable
-				symbol.state = .Done
-			} else {
-				symbol.state = .Failed
 			}
 
 		case ^ast.Constant_Def:
@@ -147,8 +121,9 @@ build_block :: proc(
 
 		case ^ast.Each_Loop:
 			diagnostics.emit(.Not_Implemented, stmt.span, "TODO: loop i, x in c ...")
+
 		case ^ast.Step_Loop:
-			diagnostics.emit(.Not_Implemented, stmt.span, "TODO: loop step while ...")
+			loop := _build_step_loop(ts, stmt, func, &locals)
 
 		case ^ast.Return_Statement:
 			ret := _build_return(ts, stmt, func, &locals)
@@ -166,6 +141,78 @@ build_block :: proc(
 		body = body[:],
 	}
 	return block
+}
+
+_simple_stmt :: proc(
+	ts: ^Translation_State,
+	src: ast.Statement,
+	func: ^resolver.Function,
+	scope: resolver.Scope,
+) -> hir.Statement {
+	#partial switch stmt in src {
+	case ^ast.Expr_Statement:
+		expr, ok := build_expr(ts, stmt.expr, scope)
+		if !ok {
+			return nil
+		}
+		if hir.has_value(expr) {
+			diagnostics.emit(
+				.Unused_Value,
+				ast.expression_span(stmt.expr),
+				"this expression returns a value, but it was not used",
+			)
+		}
+		out := new(hir.Expr_Statement, ts.output.allocator)
+		out.span = stmt.span
+		out.expr = expr
+		return out
+
+	case ^ast.Assign_Statement:
+		return _assign_stmt(ts, stmt, func, scope)
+
+	case ^ast.Compound_Assign_Statement:
+		return _compound_assign_stmt(ts, stmt, func, scope)
+
+	case:
+		fmt.panicf("not a simple statement: %T", reflect.get_union_variant(stmt))
+	}
+
+	unreachable()
+}
+
+_define_local_var :: proc(
+	ts: ^Translation_State,
+	stmt: ^ast.Local_Variable,
+	func: ^resolver.Function,
+	local_scope: ^resolver.Lexical_Scope,
+	outer_scope: resolver.Scope,
+) -> ^hir.Local_Variable {
+
+	same_name := false
+	if name_expr, ok := util.chain_extract(stmt.expr, ast.Expression, ^ast.Name_Expr); ok {
+		same_name = name_expr.name.id == stmt.name.id
+	}
+
+	symbol := resolver.new_symbol(ts.symbol_resolver, resolver.Local_Variable, stmt.name.id)
+	symbol.ast = stmt
+	symbol.state = .Processing
+	symbol.defined_in = func.defined_in
+
+	resolver.define_local(
+		local_scope,
+		stmt.name,
+		symbol,
+		warn_shadowing = {} if same_name else {.Builtins, .Outer_Scopes},
+	)
+
+	variable := build_local_var(ts, stmt, local_scope, symbol.id)
+	if variable != nil {
+		symbol.hir = variable
+		symbol.state = .Done
+	} else {
+		symbol.state = .Failed
+	}
+	return variable
 }
 
 build_local_var :: proc(
@@ -682,23 +729,13 @@ _build_if_stmt :: proc(
 		return nil
 	}
 
-	cond_type_ok := false
-	#partial switch ct in cond_type {
-	case hir.Primitive_Type:
-		cond_type_ok = ct == .Boolean
-	case ^hir.Optional_Type:
-		cond_type_ok = true
-	case ^hir.Pointer_Type:
-		cond_type_ok = ct.ownership == .Weak
-	}
-
-	if !cond_type_ok {
-		diagnostics.emit(
+	if !is_condition(cond_type) {
+		diag := diagnostics.emit(
 			.Invalid_Condition,
 			ast.span(src.condition),
-			"condition must be a boolean, optional, or weak pointer (got %s)",
-			cond_type,
+			"condition must be a boolean, optional, or weak pointer",
 		)
+		diagnostics.note(diag, "the type of this expression is %s", cond_type)
 		return nil
 	}
 
@@ -711,6 +748,69 @@ _build_if_stmt :: proc(
 	}
 
 	return result
+}
+
+_build_step_loop :: proc(
+	ts: ^Translation_State,
+	src: ^ast.Step_Loop,
+	func: ^resolver.Function,
+	outer_scope: resolver.Scope,
+) -> ^hir.Loop {
+	all_ok := true
+	control_scope := resolver.temp_scope(outer_scope)
+
+	// TODO: put labels in scope (needs symbol identity for labels)
+
+	init := make([]^hir.Local_Variable, len(src.init), ts.output.allocator)
+	for control_var, i in src.init {
+		init[i] = _define_local_var(ts, control_var, func, &control_scope, outer_scope)
+		all_ok &&= init[i] != nil
+	}
+
+	pre_steps := make([]hir.Statement, len(src.pre_steps), ts.output.allocator)
+	for step, i in src.pre_steps {
+		pre_steps[i] = _simple_stmt(ts, step, func, &control_scope)
+		all_ok &&= pre_steps[i] != nil
+	}
+
+	post_steps := make([]hir.Statement, len(src.post_steps), ts.output.allocator)
+	for step, i in src.post_steps {
+		post_steps[i] = _simple_stmt(ts, step, func, &control_scope)
+		all_ok &&= post_steps[i] != nil
+	}
+
+	condition, cond_ok := build_expr(ts, src.condition, &control_scope)
+	cond_type, _, type_ok := hir.type_and_unit(condition)
+	all_ok &&= cond_ok && type_ok
+	if cond_ok && type_ok && !is_condition(cond_type) {
+		diag := diagnostics.emit(
+			.Invalid_Condition,
+			ast.span(src.condition),
+			"condition must be a boolean, optional, or weak pointer",
+		)
+		diagnostics.note(diag, "the type of this expression is %s", cond_type)
+		all_ok = false
+	}
+
+	// TODO: the control scope should be treated as immutable from the body
+	body := build_block(ts, src.body, func, &control_scope)
+
+	if !all_ok || body == nil {
+		return nil
+	}
+
+	loop := new(hir.Loop, ts.output.allocator)
+	loop^ = {
+		span       = src.span,
+		label      = src.label,
+		init       = init,
+		pre_steps  = pre_steps,
+		post_steps = post_steps,
+		condition  = condition,
+		cond_pos   = src.cond_pos,
+		body       = body,
+	}
+	return loop
 }
 
 _build_return :: proc(

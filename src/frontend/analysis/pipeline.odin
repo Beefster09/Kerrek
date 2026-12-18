@@ -338,17 +338,7 @@ _poisoned_statement :: proc(stmt: hir.Statement) -> bool {
 		case ^hir.If_Statement:
 			if _poisoned_if(alt) {return true}
 		}
-	case ^hir.Each_Loop:
-		if node.index != nil && _poisoned_expression(node.index.expr) ||
-		   node.value != nil && _poisoned_expression(node.value.expr) ||
-		   _poisoned_block(node.body) {return true}
-		switch over in node.over {
-		case hir.Expression:
-			if _poisoned_expression(over) {return true}
-		case ^hir.Range_Expr:
-			if _poisoned_expression(over.start) || _poisoned_expression(over.end) {return true}
-		}
-	case ^hir.Step_Loop:
+	case ^hir.Loop:
 		if _poisoned_expression(node.condition) || _poisoned_block(node.body) {return true}
 		for init in node.init {if _poisoned_expression(init.expr) {return true}}
 		for step in node.pre_steps {
