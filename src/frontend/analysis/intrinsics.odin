@@ -87,8 +87,6 @@ _eval_intrinsic_call :: proc(
 			key  = transmute(hir.Evaluate_Once_Key)once,
 		}
 
-		// FIXME: create some sort of evaluate-once construct that gets handled during MIR lowering
-		// Without it, this behaves like a macro, i.e. evaluate the argument multiple times
 		ternary := new(hir.Condition_Expr, ts.output.allocator)
 		cond := new(hir.Binop_Expr, ts.output.allocator)
 		zero := new(hir.Const_Expr, ts.output.allocator)
@@ -106,6 +104,7 @@ _eval_intrinsic_call :: proc(
 			op   = .Less,
 			lhs  = once,
 			rhs  = zero,
+			type = hir.Primitive_Type.Boolean,
 		}
 		zero^ = {
 			span  = common.collapse_span_to_end(callish.span),
@@ -117,6 +116,8 @@ _eval_intrinsic_call :: proc(
 			span = callish.span,
 			op   = .Negate,
 			expr = once,
+			type = arg_type,
+			unit = arg_unit,
 		}
 		return ternary
 

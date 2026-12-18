@@ -34,14 +34,16 @@ build :: proc(entry_point: string, backend_id: string = "c") {
 	resolver_alive = false
 
 	mod := lowering.hir_to_mir(tu)
+	/*
+	stdout := os.to_writer(os.stdout)
 	for func in mod.functions {
-		stdout := os.to_writer(os.stdout)
 		fmt.println()
 		fmt.printfln("; === fn%d (%s) ===", func.id, func.name)
 		for block in func.blocks {
 			mir.dump_block(stdout, block)
 		}
 	}
+	*/
 
 	backend, err := c_backend.create(entry_point, nil)
 	assert(err == nil)

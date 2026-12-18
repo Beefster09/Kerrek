@@ -17,6 +17,7 @@ Func_Builder :: struct {
 	once_results:     map[hir.Evaluate_Once_Key]mir.Operand,
 	blocks:           [dynamic]WIP_Block,
 	current_block_id: mir.Block_ID,
+	labels:           [dynamic]Label_Info,
 	next_order_key:   u64,
 }
 
@@ -25,6 +26,12 @@ WIP_Block :: struct {
 	ops:       [dynamic]mir.Instruction,
 	end:       mir.Terminator,
 	order_key: u64,
+}
+
+Label_Info :: struct {
+	name:            common.Identifier,
+	break_target:    mir.Block_ID,
+	continue_target: mir.Block_ID,
 }
 
 lower_func :: proc(ctx: ^Translation_Context, fn: ^hir.Func_Definition) -> mir.Function {
@@ -207,7 +214,7 @@ _lower_block :: proc(
 			_lower_if_stmt(fb, stmt)
 
 		case ^hir.Loop:
-			panic("TODO: Loops")
+			_lower_loop(fb, stmt)
 
 		case ^hir.Local_Variable:
 			var := _new_var(fb, stmt)
@@ -228,10 +235,12 @@ _lower_block :: proc(
 
 		case ^hir.Expr_Statement:
 			_lower_expression(fb, stmt.expr)
+
 		case ^hir.Block:
 			_lower_block(fb, stmt)
+
 		case ^hir.Poison:
-			panic("poison statement encountered during MIR lowering")
+			unreachable()
 		}
 	}
 
@@ -268,6 +277,61 @@ _lower_if_stmt :: proc(fb: ^Func_Builder, stmt: ^hir.If_Statement) -> (after_blo
 	if false_end != after && fb.blocks[false_end].end == nil {
 		_end_block(fb, mir.Jump{after}, false_end)
 	}
+
+	_append_block(fb, after)
+	fb.current_block_id = after
+	return after
+}
+
+_lower_loop :: proc(fb: ^Func_Builder, loop: ^hir.Loop) -> (after_block: mir.Block_ID) {
+	for var_decl in loop.init {
+		var := _new_var(fb, var_decl)
+		if var_decl.expr != nil {
+			_append_ops(fb, mir.Set{dest = var, value = _lower_expression(fb, var_decl.expr)})
+		}
+	}
+	init_end := fb.current_block_id
+
+	pre_steps_block := hir.Block {
+		body = loop.pre_steps,
+	}
+	pre_start, pre_end := _lower_block(fb, &pre_steps_block)
+
+	_end_block(fb, mir.Jump{pre_start}, init_end)
+
+	post_steps_block := hir.Block {
+		body = loop.post_steps,
+	}
+	post_start, post_end := _lower_block(fb, &post_steps_block)
+
+	body_start, body_end := _lower_block(fb, loop.body)
+
+	after := _new_block(fb, order_next = false)
+	_end_block(fb, mir.Jump{post_start}, body_end)
+
+	label: common.Identifier
+	if l, ok := loop.label.?; ok {
+		label = l.id
+	}
+	append(
+		&fb.labels,
+		Label_Info{name = label, break_target = after, continue_target = post_start},
+	)
+
+	switch loop.cond_pos {
+	case .Before:
+		fb.current_block_id = pre_end
+		_lower_condition(fb, loop.condition, body_start, after)
+		_end_block(fb, mir.Jump{pre_start}, post_end)
+	case .After:
+		_end_block(fb, mir.Jump{body_start}, pre_end)
+		fb.current_block_id = post_end
+		_lower_condition(fb, loop.condition, pre_start, after)
+	case .Unconditional:
+		_end_block(fb, mir.Jump{body_start}, pre_end)
+		_end_block(fb, mir.Jump{pre_start}, post_end)
+	}
+
 
 	_append_block(fb, after)
 	fb.current_block_id = after

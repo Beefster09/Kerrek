@@ -204,6 +204,29 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		}
 
 	case ^hir.Condition_Expr:
+		result := _new_mut_tmp(fb, node.type)
+		before := fb.current_block_id
+
+		true_block := _new_block(fb)
+		fb.current_block_id = true_block
+		true_value := _lower_expression(fb, node.if_true)
+		_append_ops(fb, mir.Set{dest = result, value = true_value})
+
+		false_block := _new_block(fb)
+		fb.current_block_id = false_block
+		false_value := _lower_expression(fb, node.if_false)
+		_append_ops(fb, mir.Set{dest = result, value = false_value})
+
+		after := _new_block(fb)
+
+		fb.current_block_id = before
+		_lower_condition(fb, node.condition, true_block, false_block)
+		_end_block(fb, mir.Jump{after}, true_block)
+		_end_block(fb, mir.Jump{after}, false_block)
+
+		fb.current_block_id = after
+		return result
+
 	case ^hir.Address_Of_Expr:
 
 	case ^hir.Ptr_Add_Expr:

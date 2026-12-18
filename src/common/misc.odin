@@ -114,7 +114,7 @@ Pointer_Ownership :: enum {
 }
 
 Loop_Condition_Position :: enum {
-	Neither,
+	Unconditional,
 	Before,
 	After,
 }

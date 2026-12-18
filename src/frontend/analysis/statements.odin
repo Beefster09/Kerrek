@@ -124,6 +124,9 @@ build_block :: proc(
 
 		case ^ast.Step_Loop:
 			loop := _build_step_loop(ts, stmt, func, &locals)
+			if loop != nil {
+				append(&body, loop)
+			}
 
 		case ^ast.Return_Statement:
 			ret := _build_return(ts, stmt, func, &locals)
@@ -473,7 +476,7 @@ _compound_assign_stmt :: proc(
 	}
 	inner_dest^ = once
 
-	return _assign_common(ts, stmt.span, dest, once)
+	return _assign_common(ts, stmt.span, once, value)
 }
 
 _assign_common :: proc(
