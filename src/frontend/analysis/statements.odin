@@ -86,6 +86,13 @@ build_block :: proc(
 					symbol,
 					warn_shadowing = {.Builtins, .Outer_Scopes} if same_name else {},
 				)
+			case Placeholder:
+				diagnostics.emit(
+					.Not_Compile_Time_Known,
+					ast.expression_span(stmt.expr),
+					"_ has no value and thus cannot be made into a constant",
+				)
+				all_ok = false
 			case hir.Expression:
 				if _, is_poison := value.(^hir.Poison); !is_poison {
 					diagnostics.emit(
@@ -376,9 +383,8 @@ _assign_stmt :: proc(
 	stmt: ^ast.Assign_Statement,
 	func: ^resolver.Function,
 	scope: resolver.Scope,
-) -> ^hir.Assign_Statement {
-	dest: hir.Expression
-	switch d in evaluate(ts, stmt.dest, scope) {
+) -> hir.Statement {
+	switch dest in evaluate(ts, stmt.dest, scope) {
 	case Comptime_Value:
 		diagnostics.emit(
 			.Invalid_Assign_Destination,
@@ -386,13 +392,34 @@ _assign_stmt :: proc(
 			"constants are not assignable",
 		)
 		return nil
+
 	case hir.Expression:
-		if is_writable_here(ts, d, func, scope) {
-			dest = d
+		if is_writable_here(ts, dest, func, scope) {
+			lhs_type, _, lhs_type_ok := hir.type_and_unit(dest)
+			value, value_ok := build_expr(
+				ts,
+				stmt.expr,
+				scope,
+				type_hint = lhs_type if lhs_type_ok else nil,
+			)
+
+			return _assign_common(ts, stmt.span, dest, value)
 		} else {
 			// is_writable_here already emitted diagnostics
 			return nil
 		}
+
+	case Placeholder:
+		// ignore the result of the expression
+		expr, ok := build_expr(ts, stmt.expr, scope)
+		if !ok {
+			return nil
+		}
+		out := new(hir.Expr_Statement, ts.output.allocator)
+		out.span = stmt.span
+		out.expr = expr
+		return out
+
 	case ^resolver.Import:
 		diagnostics.emit(
 			.Invalid_Assign_Destination,
@@ -400,6 +427,7 @@ _assign_stmt :: proc(
 			"imports are not assignable",
 		)
 		return nil
+
 	case ^resolver.Builtin:
 		diagnostics.emit(
 			.Invalid_Assign_Destination,
@@ -409,15 +437,7 @@ _assign_stmt :: proc(
 		return nil
 	}
 
-	lhs_type, _, lhs_type_ok := hir.type_and_unit(dest)
-	value, value_ok := build_expr(
-		ts,
-		stmt.expr,
-		scope,
-		type_hint = lhs_type if lhs_type_ok else nil,
-	)
-
-	return _assign_common(ts, stmt.span, dest, value)
+	unreachable()
 }
 
 _compound_assign_stmt :: proc(
@@ -464,7 +484,7 @@ _compound_assign_stmt :: proc(
 		case:
 			fmt.panicf("invalid expr result of binop: %T", reflect.get_union_variant(expr))
 		}
-	case ^resolver.Import, ^resolver.Builtin:
+	case ^resolver.Import, ^resolver.Builtin, Placeholder:
 		unreachable()
 	}
 

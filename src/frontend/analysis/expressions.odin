@@ -20,8 +20,10 @@ Comptime_Value :: resolver.Comptime_Value
 Comptime_Type :: resolver.Comptime_Type
 Flexible_Type :: resolver.Flexible_Type
 Flexible_Affinity :: resolver.Flexible_Affinity
+Placeholder :: struct {}
 
 Eval_Result :: union {
+	Placeholder,
 	Comptime_Value,
 	hir.Expression,
 	^resolver.Import,
@@ -99,6 +101,12 @@ build_expr :: proc(
 			ast.span(expr),
 			"%ss are not valid as values",
 			result.kind,
+		)
+	case Placeholder:
+		diagnostics.emit(
+			.Symbol_Not_Value,
+			ast.span(expr),
+			"_ cannot be used where a concrete value is required",
 		)
 	}
 
@@ -219,11 +227,7 @@ evaluate :: proc(
 			)
 		case hir.Expression:
 			type, unit, ok := hir.type_and_unit(ptr)
-			if ptr_type, is_ptr := util.chain_extract(
-				underlying_type(type),
-				hir.Type,
-				^hir.Pointer_Type,
-			); is_ptr {
+			if ptr_type, is_ptr := underlying_type(type).(^hir.Pointer_Type); is_ptr {
 				deref := new(hir.Dereference_Expr, ts.output.allocator)
 				deref^ = {
 					span = node.span,
@@ -251,6 +255,8 @@ evaluate :: proc(
 				ast.span(node.expr),
 				"builtins cannot be dereferenced",
 			)
+		case Placeholder:
+			diagnostics.emit(.Not_Dereferenceable, ast.span(node.expr), "_ cannot be dereferenced")
 		}
 		return hir.Expression(poison(ts, node.span))
 
@@ -307,13 +313,19 @@ evaluate :: proc(
 				"this is an import, which is not a valid value",
 			)
 		case ^resolver.Builtin:
-			panic("TODO: reinterpret unit as (builtin")
+			panic("TODO: reinterpret unit as (builtin)")
+		case Placeholder:
+			diagnostics.emit(
+				.Symbol_Not_Value,
+				node.span,
+				"_ cannot be used as the subject of a unit reinterpretation",
+			)
 		}
 
 		return hir.Expression(poison(ts, node.span))
 
 	case ^ast.Placeholder_Expr:
-		return _not_implemented(ts, node)
+		return Placeholder{}
 	case ^ast.Typed_Zero_Expr:
 		return _not_implemented(ts, node)
 	case ^ast.Implicit_Enum_Expr:
@@ -633,6 +645,9 @@ _eval_field_access :: proc(
 			node.field.id,
 			base.name,
 		)
+
+	case Placeholder:
+		diagnostics.emit(.Unresolved_Name, node.field.span, "_ does not have fields")
 	}
 
 	return hir.Expression(poison(ts, node.span))
@@ -966,6 +981,8 @@ _eval_index_expr :: proc(
 			"you cannot index builtin '%s'",
 			collection.name,
 		)
+	case Placeholder:
+		diagnostics.emit(.Invalid_Index_Of, ast.span(node.collection), "you cannot index _")
 	}
 
 	return hir.Expression(poison(ts, node.span))
@@ -989,19 +1006,31 @@ _eval_callish_expr :: proc(
 			return c
 		}
 		return _eval_normal_call(ts, callish, callee, scope)
+	case Placeholder:
+		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "_ is not callable")
+		return poison(ts, callish.span)
 	case ^resolver.Import:
 		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "imports are not callable")
 		return poison(ts, callish.span)
 	case ^resolver.Builtin:
-		if callee.kind == .Callable {
+		#partial switch callee.kind {
+		case .Callable:
 			return _eval_intrinsic_call(ts, callish, callee, scope)
+		case .Parametric_Type:
+			type, ok := _build_parametric_builtin_type(ts, callee, callish, scope)
+			if ok {
+				return type
+			} else {
+				return poison(ts, callish.span)
+			}
+		case:
+			diagnostics.emit(
+				.Not_Callable,
+				ast.span(callish.callee),
+				"builtin '%s' is not callable",
+				callee.name,
+			)
 		}
-		diagnostics.emit(
-			.Not_Callable,
-			ast.span(callish.callee),
-			"builtin '%s' is not callable",
-			callee.name,
-		)
 	}
 
 	return poison(ts, callish.span)
@@ -1075,7 +1104,7 @@ _type_and_unit :: proc(er: Eval_Result) -> (Comptime_Type, hir.Realized_Unit, bo
 		return er.type, er.unit, true
 	case hir.Expression:
 		return hir.type_and_unit(er)
-	case ^resolver.Import, ^resolver.Builtin:
+	case ^resolver.Import, ^resolver.Builtin, Placeholder:
 	}
 
 	return nil, nil, false

@@ -328,6 +328,10 @@ _arg_list :: proc(
 			has_value = hir.has_value(value)
 		case Comptime_Value:
 			has_value = true
+		case Placeholder:
+			diagnostics.emit(.Symbol_Not_Argument, arg.span, "_ is not valid as an argument")
+			ok = false
+			continue
 		case ^resolver.Import:
 			diagnostics.emit(.Symbol_Not_Argument, arg.span, "imports are not valid as arguments")
 			ok = false
@@ -481,7 +485,7 @@ _build_func_call :: proc(
 			value_ok: bool
 			actual_type, actual_unit, value_ok = hir.type_and_unit(value)
 			assert(value_ok)
-		case ^resolver.Import, ^resolver.Builtin:
+		case ^resolver.Import, ^resolver.Builtin, Placeholder:
 			unreachable()
 		}
 		if !_type_implicitly_converts(expected.type, actual_type) {

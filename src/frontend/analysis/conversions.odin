@@ -50,6 +50,46 @@ coerce :: proc(ltype, rtype: Comptime_Type, type_hint: hir.Type = nil) -> (Compt
 	return nil, false
 }
 
+can_explicitly_convert :: proc(old, new: hir.Type) -> bool {
+	old := underlying_type(old)
+	new := underlying_type(new)
+
+	if old_prim, new_prim, ok := util.extract_pair(old, new, hir.Primitive_Type); ok {
+		return(
+			PRIMITIVE_TYPE_METADATA[old_prim].explicit_group ==
+			PRIMITIVE_TYPE_METADATA[new_prim].explicit_group \
+		)
+	}
+
+	if _type_implicitly_converts(new, old) {
+		return true
+	}
+
+	#partial switch o in old {
+	case hir.Primitive_Type:
+		#partial switch n in new {
+		case hir.Primitive_Type:
+			unreachable() // already checked
+		case hir.Fixed_Decimal:
+			return is_numeric(o)
+		}
+	case hir.Fixed_Decimal:
+		#partial switch n in new {
+		case hir.Primitive_Type:
+			return is_numeric(n)
+		case hir.Fixed_Decimal:
+			return true // might be a little too permissive, but I'll revisit this later
+		}
+	case ^hir.Fixed_Array_Type:
+		if n, ok := new.(^hir.Fixed_Array_Type); ok {
+			if slice.equal(o.shape, n.shape) {
+				return can_explicitly_convert(o.elem, n.elem)
+			}
+		}
+	}
+	return false
+}
+
 _type_implicitly_converts :: proc(dest: Comptime_Type, src: Comptime_Type) -> bool {
 	if types_equal(dest, src) {
 		return true

@@ -244,14 +244,16 @@ build_type :: proc(
 _build_parametric_builtin_type :: proc(
 	ts: ^Translation_State,
 	builtin: ^resolver.Builtin,
-	node: ^ast.Type_With_Args,
+	node: ^$T,
 	scope: resolver.Scope,
 ) -> (
 	hir.Type,
 	bool,
-) {
-	switch builtin.name {
-	case "Decimal":
+) where T == ast.Type_With_Args ||
+	T == ast.Callish_Expr {
+	assert(builtin.kind == .Parametric_Type)
+	#partial switch builtin.id {
+	case .Decimal:
 		if len(node.args) != 2 {
 			diagnostics.emit(
 				.Type_Argument_Count_Mismatch,
@@ -327,7 +329,7 @@ _build_parametric_builtin_type :: proc(
 		}
 		return dec_type, true
 
-	case "Pointer":
+	case .Pointer:
 		if len(node.args) != 1 {
 			diagnostics.emit(
 				.Type_Argument_Count_Mismatch,
@@ -357,43 +359,90 @@ _build_parametric_builtin_type :: proc(
 
 _eval_cast :: proc(
 	ts: ^Translation_State,
-	type: hir.Type,
+	new_type: hir.Type,
 	operand: Eval_Result,
 	full_span, value_span: common.Span,
 	kind: hir.Cast_Kind = .Conversion,
 ) -> hir.Expression {
 	switch value in operand {
 	case Comptime_Value:
-		return materialize_value(ts, value, value_span, type) or_else poison(ts, full_span)
+		return materialize_value(ts, value, value_span, new_type) or_else poison(ts, full_span)
 	case hir.Expression:
-		_, unit, _ := hir.type_and_unit(value)
+		old_type, unit, _ := hir.type_and_unit(value)
+
+		switch kind {
+		case .Conversion:
+			if is_pointer(old_type) {
+				diag := diagnostics.emit(
+					.Invalid_Cast,
+					full_span,
+					"pointers cannot be cast this way",
+				)
+				diagnostics.note(
+					diag,
+					"casting a pointer is an unsafe operation. use core::unsafe.ptr_cast() if needed",
+					label = "warning",
+					disposition = .Negative,
+				)
+				return poison(ts, full_span)
+			}
+
+			if !can_explicitly_convert(old_type, new_type) {
+				diagnostics.emit(
+					.Invalid_Cast,
+					full_span,
+					"cannot convert %s to %s",
+					old_type,
+					new_type,
+				)
+				return poison(ts, full_span)
+			}
+		case .Transmute:
+		// TODO: check size
+		case .Pointer:
+		// unsafe.ptr_cast already checked types, so nothing to do here
+		}
+
 		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
 		cast_expr^ = {
 			span = full_span,
 			expr = value,
-			to   = type,
-			type = type,
+			to   = new_type,
+			type = new_type,
 			unit = unit,
 			kind = kind,
 		}
 		return cast_expr
-	case ^resolver.Import, ^resolver.Builtin:
+	case ^resolver.Import, ^resolver.Builtin, Placeholder:
 		fmt.panicf("you should not call _eval_cast on a %T", reflect.get_union_variant(value))
 	}
 	return poison(ts, full_span)
 }
 
-underlying_type :: proc(t: Comptime_Type) -> Comptime_Type {
+underlying_type :: proc {
+	_realized_underlying_type,
+	_comptime_underlying_type,
+}
+_comptime_underlying_type :: proc(t: Comptime_Type) -> Comptime_Type {
 	switch comptime_type in t {
 	case Flexible_Type:
 		return comptime_type
 	case hir.Type:
 		#partial switch concrete in comptime_type {
 		case ^hir.Distinct_Type:
-			return underlying_type(concrete.underlying)
+			return _comptime_underlying_type(concrete.underlying)
 		case ^hir.Tagged_Type:
-			return underlying_type(concrete.base)
+			return _comptime_underlying_type(concrete.base)
 		}
+	}
+	return t
+}
+_realized_underlying_type :: proc(t: hir.Type) -> hir.Type {
+	#partial switch concrete in t {
+	case ^hir.Distinct_Type:
+		return _realized_underlying_type(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_underlying_type(concrete.base)
 	}
 	return t
 }
@@ -497,7 +546,16 @@ is_assignable_to :: proc(dest, value: hir.Type) -> bool {
 	return _type_implicitly_converts(dest, value)
 }
 
-is_integer :: proc(t: Comptime_Type) -> bool {
+is_numeric :: proc {
+	_primitive_is_numeric,
+// _realized_is_numeric,
+// _comptime_is_numeric,
+}
+
+is_integer :: proc {
+	_comptime_is_integer,
+}
+_comptime_is_integer :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		#partial switch comptime_type.affinity {

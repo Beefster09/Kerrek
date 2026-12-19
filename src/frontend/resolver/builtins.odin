@@ -38,7 +38,12 @@ Builtin_ID :: enum {
 	Anno_Deprecated,
 	Anno_Pure,
 	Anno_Layout,
+	Anno_Diverges,
 	Abs,
+	Min,
+	Max,
+	Len,
+	Shape,
 	RawPtr,
 	Pointer,
 	PtrAdd,
@@ -114,9 +119,14 @@ BUILTINS := [Builtin_ID]Builtin {
 	.Anno_Deprecated = {name = "deprecated", kind = .Annotation},
 	.Anno_Pure = {name = "pure", kind = .Annotation},
 	.Anno_Layout = {name = "layout", kind = .Annotation},
+	.Anno_Diverges = {name = "diverges", kind = .Annotation},
 
 	// Functions
 	.Abs = {name = "abs", kind = .Callable},
+	.Min = {name = "min", kind = .Callable},
+	.Max = {name = "max", kind = .Callable},
+	.Len = {name = "len", kind = .Callable},
+	.Shape = {name = "shape", kind = .Callable},
 
 	// = core::unsafe =
 	.RawPtr = {namespace = .Unsafe, name = "RawPtr", kind = .Primitive_Type},

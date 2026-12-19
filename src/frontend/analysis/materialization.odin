@@ -122,7 +122,7 @@ materialize_value :: proc(
 		if !_type_implicitly_converts(real_type, value.type) {
 			return _fail(ts, real_type, span)
 		}
-		prim, ok := util.chain_extract(underlying_type(real_type), hir.Type, hir.Primitive_Type)
+		prim, ok := underlying_type(real_type).(hir.Primitive_Type)
 		if !ok {
 			return _fail(ts, real_type, span)
 		}

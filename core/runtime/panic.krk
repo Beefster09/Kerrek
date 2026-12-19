@@ -1,0 +1,15 @@
+import core::bootstrap/clib;
+import core::unsafe;
+
+
+\\ @diverges
+func panic(message: String) {
+	\\ TODO: print the message
+	clib.abort();
+}
+
+func assert(cond: Boolean, message: String) {
+	if cond {
+		panic(message);
+	}
+}

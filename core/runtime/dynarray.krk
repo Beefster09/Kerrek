@@ -15,7 +15,11 @@ func raw_dynarr_reserve(arr: ^RawDynamicArray, cap: UInt64, elem_size: UInt64) {
 		else {
 			let old_cap = arr.capacity;
 			arr.data = clib.realloc(arr.data, cap * elem_size);
-			clib.memset(unsafe.ptr_add(arr.data, old_cap * elem_size), 0, (cap - old_cap) * elem_size);
+			_ = clib.memset(
+				unsafe.ptr_add(arr.data, old_cap * elem_size),
+				0,
+				(cap - old_cap) * elem_size,
+			);
 		}
 	}
 }
@@ -26,7 +30,7 @@ func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UIn
 	}
 
 	let dest = unsafe.ptr_add(arr.data, arr.length * elem_size);
-	clib.memcpy(dest, new, elem_size);
+	_ = clib.memcpy(dest, new, elem_size);
 }
 
 func raw_dynarr_len(arr: RawDynamicArray) -> Int {

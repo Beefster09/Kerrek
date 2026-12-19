@@ -315,3 +315,9 @@ _primitive_type_from_builtin :: proc(builtin: ^resolver.Builtin) -> (hir.Primiti
 
 	return {}, false
 }
+
+
+_primitive_is_numeric :: proc(prim: hir.Primitive_Type) -> bool {
+	num_class := PRIMITIVE_TYPE_METADATA[prim].numeric_class
+	return num_class == .Integer || num_class == .Decimal || num_class == .Float
+}

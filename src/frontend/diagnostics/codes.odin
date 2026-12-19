@@ -196,6 +196,8 @@ Code :: enum {
 	Leftover_Poison,
 	// a value that is not a pointer of a known type was attempted to be dereferenced
 	Not_Dereferenceable,
+	// the requested cast is not valid
+	Invalid_Cast,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -662,6 +664,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "a value that is not a pointer of a known type was attempted to be dereferenced",
+	},
+	.Invalid_Cast = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "the requested cast is not valid",
 	},
 	// MISC
 	.Not_Implemented = {

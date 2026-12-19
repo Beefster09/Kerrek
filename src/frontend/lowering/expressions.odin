@@ -115,7 +115,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 
 		coll_type, _, _ := hir.type_and_unit(node.collection)
 
-		switch ctype in analysis.underlying_type(coll_type).(hir.Type) {
+		switch ctype in analysis.underlying_type(coll_type) {
 		case hir.Primitive_Type:
 			if ctype == .String {
 				switch arg in node.args[0] {
@@ -374,7 +374,7 @@ _lower_constant :: proc(fb: ^Func_Builder, constant: ^hir.Const_Expr) -> mir.Ope
 		assert(analysis.is_nilable(constant.type))
 		return mir.Constant(nil)
 	case hir.Zero_Of:
-		#partial switch underlying in analysis.underlying_type(constant.type).(hir.Type) {
+		#partial switch underlying in analysis.underlying_type(constant.type) {
 		case hir.Primitive_Type:
 			#partial switch underlying {
 			case .Boolean:
@@ -470,7 +470,7 @@ _materialize_number :: proc(fb: ^Func_Builder, value: exact.Rat, type: hir.Type)
 	}
 
 	if analysis.is_binfloat(type) {
-		prim_type := analysis.underlying_type(type).(hir.Type).(hir.Primitive_Type)
+		prim_type := analysis.underlying_type(type).(hir.Primitive_Type)
 		#partial switch prim_type {
 		case .Real64:
 			return mir.Constant(exact.to_float(value, f64))
@@ -484,7 +484,7 @@ _materialize_number :: proc(fb: ^Func_Builder, value: exact.Rat, type: hir.Type)
 
 	if analysis.is_integer(type) {
 		assert(exact.is_one(value.denominator))
-		prim_type := analysis.underlying_type(type).(hir.Type).(hir.Primitive_Type)
+		prim_type := analysis.underlying_type(type).(hir.Primitive_Type)
 		#partial switch prim_type {
 		case .Int128:
 			return mir.Constant(_exact_int_get(value.numerator, i128))
@@ -510,7 +510,7 @@ _materialize_number :: proc(fb: ^Func_Builder, value: exact.Rat, type: hir.Type)
 		unreachable()
 	}
 
-	primitive := analysis.underlying_type(type).(hir.Type).(hir.Primitive_Type)
+	primitive := analysis.underlying_type(type).(hir.Primitive_Type)
 	if primitive == .Byte {
 		assert(exact.is_one(value.denominator))
 		return mir.Constant(_exact_int_get(value.numerator, u8))
@@ -795,7 +795,7 @@ _lower_binop_operands :: proc(
 	} else {
 		type, _, ok := hir.type_and_unit(binop.lhs)
 		assert(ok)
-		underlying := analysis.underlying_type(type).(hir.Type)
+		underlying := analysis.underlying_type(type)
 		mode.type = lower_type(fb.ctx, underlying).(mir.Primitive_Type)
 		if hir_primitive, primitive_ok := underlying.(hir.Primitive_Type);
 		   primitive_ok && hir_primitive == .Int {
@@ -811,7 +811,7 @@ _lower_binop_operands :: proc(
 _arithmetic_mode :: proc(fb: ^Func_Builder, input: hir.Expression) -> mir.Arithmetic_Mode {
 	type, _, ok := hir.type_and_unit(input)
 	assert(ok)
-	underlying := analysis.underlying_type(type).(hir.Type)
+	underlying := analysis.underlying_type(type)
 	primitive := lower_type(fb.ctx, underlying).(mir.Primitive_Type)
 	overflow: mir.Overflow_Mode = .None
 	if hir_primitive, primitive_ok := underlying.(hir.Primitive_Type);

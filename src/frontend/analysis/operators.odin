@@ -261,6 +261,14 @@ _eval_unary :: proc(
 			unit = unit,
 		}
 		return hir.Expression(result)
+	case Placeholder:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			unary.span,
+			"_ is not a valid operand of unary %s",
+			common.UNARY_OP_STRINGS[unary.op],
+		)
+		return hir.Expression(poison(ts, unary.span))
 	case ^resolver.Import:
 		diagnostics.emit(
 			.Symbol_Not_Operand,
@@ -431,6 +439,14 @@ _eval_binop :: proc(
 		)
 	case hir.Expression:
 		l = value
+	case Placeholder:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			ast.span(binop.lhs),
+			"_ is not a valid operand of binary %s",
+			common.BINARY_OP_STRINGS[binop.op],
+		)
+		return hir.Expression(poison(ts, binop.span))
 	case ^resolver.Import:
 		diagnostics.emit(
 			.Symbol_Not_Operand,
@@ -460,6 +476,14 @@ _eval_binop :: proc(
 		)
 	case hir.Expression:
 		r = value
+	case Placeholder:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			ast.span(binop.lhs),
+			"_ is not a valid operand of binary %s",
+			common.BINARY_OP_STRINGS[binop.op],
+		)
+		return hir.Expression(poison(ts, binop.span))
 	case ^resolver.Import:
 		diagnostics.emit(
 			.Symbol_Not_Operand,
@@ -607,6 +631,13 @@ _eval_boolean_multiply :: proc(
 			}
 			return hir.Expression(result)
 		}
+	case Placeholder:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			nonbool_span,
+			"_ cannot participate in boolean multiplication",
+		)
+		return hir.Expression(poison(ts, whole_span))
 	case ^resolver.Import:
 		diagnostics.emit(
 			.Symbol_Not_Operand,
@@ -766,7 +797,7 @@ _try_decimal_binop :: proc(
 		result_magnitude = f64(ldec.magnitude) + f64(rdec.magnitude)
 
 	case .True_Divide:
-		hint_decimal, hint_ok := underlying_type(type_hint).(hir.Type).(hir.Fixed_Decimal)
+		hint_decimal, hint_ok := underlying_type(type_hint).(hir.Fixed_Decimal)
 		if !hint_ok {
 			diag := diagnostics.emit(
 				.Decimal_Result_Scale_Required,
@@ -920,7 +951,7 @@ _try_decimal_binop :: proc(
 			return materialize_value(ts, value, span, dec_type)
 		case hir.Expression:
 			return value, true
-		case ^resolver.Import, ^resolver.Builtin:
+		case ^resolver.Import, ^resolver.Builtin, Placeholder:
 			return nil, false
 		}
 		unreachable()
