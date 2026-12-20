@@ -18,10 +18,10 @@ _eval_intrinsic_call :: proc(
 	callish: ^ast.Callish_Expr,
 	callee: ^resolver.Builtin,
 	scope: resolver.Scope,
-) -> hir.Expression {
+) -> Eval_Result {
 	arg_exprs, args_ok := _arg_list(ts, callish.args, scope)
 	if !args_ok {
-		return poison(ts, callish.span)
+		return hir.Expression(poison(ts, callish.span))
 	}
 
 	_check_arity :: proc(
@@ -61,7 +61,7 @@ _eval_intrinsic_call :: proc(
 	#partial switch callee.id {
 	case .Abs:
 		if !_check_arity("abs", callish.span, arg_exprs, 1) {
-			return poison(ts, callish.span)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		if const_arg, is_comptime := arg_exprs[0].value.(Comptime_Value); is_comptime {
@@ -79,13 +79,10 @@ _eval_intrinsic_call :: proc(
 			if arg_has_type {
 				diagnostics.note(diag, "this value is a %s", arg_type)
 			}
+			return hir.Expression(poison(ts, callish.span))
 		}
 
-		once := new(hir.Evaluate_Once, ts.output.allocator)
-		once^ = {
-			expr = arg,
-			key  = transmute(hir.Evaluate_Once_Key)once,
-		}
+		once := ensure_once(ts, arg)
 
 		ternary := new(hir.Condition_Expr, ts.output.allocator)
 		cond := new(hir.Binop_Expr, ts.output.allocator)
@@ -119,26 +116,58 @@ _eval_intrinsic_call :: proc(
 			type = arg_type,
 			unit = arg_unit,
 		}
-		return ternary
+		return hir.Expression(ternary)
+
+	case .Min:
+		_eval_minmax(ts, "min", .Less, arg_exprs, callish.span)
+	case .Max:
+		_eval_minmax(ts, "max", .Greater, arg_exprs, callish.span)
+
+	case .Len:
+		if !_check_arity("len", callish.span, arg_exprs, 1) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		return _eval_len(ts, arg_exprs[0].value, arg_exprs[0].span, callish.span)
+
+	case .Cap:
+		if !_check_arity("cap", callish.span, arg_exprs, 1) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+	case .Shape:
+		if !_check_arity("shape", callish.span, arg_exprs, 1) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+	case .Count:
+		if !_check_arity("count", callish.span, arg_exprs, 1) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+	case .Type_Size:
+		if !_check_arity("sizeof", callish.span, arg_exprs, 1) {
+			return hir.Expression(poison(ts, callish.span))
+		}
 
 	case .PtrAdd:
 		if !_check_arity("ptr_add", callish.span, arg_exprs, 2) {
-			return poison(ts, callish.span)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
-		base, base_is_expr := arg_exprs[0].value.(hir.Expression)
-		base_type, base_unit, base_ok := hir.type_and_unit(base)
+		ptr, ptr_is_expr := arg_exprs[0].value.(hir.Expression)
+		ptr_type, ptr_unit, ptr_ok := hir.type_and_unit(ptr)
 
-		if !base_is_expr || !base_ok || !is_pointer(base_type) {
+		if !ptr_is_expr || !ptr_ok || !is_pointer(ptr_type) {
 			diag := diagnostics.emit(
 				.Argument_Type_Mismatch,
 				arg_exprs[0].span,
 				"first argument of ptr_add must be a pointer",
 			)
-			if base_ok {
-				diagnostics.note(diag, "the type of this expression is %s", base_type)
+			if ptr_ok {
+				diagnostics.note(diag, "the type of this expression is %s", ptr_type)
 			}
-			return poison(ts, callish.span)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		offset, offset_is_expr := arg_exprs[1].value.(hir.Expression)
@@ -153,22 +182,22 @@ _eval_intrinsic_call :: proc(
 			if offset_ok {
 				diagnostics.note(diag, "the type of this expression is %s", offset_type)
 			}
-			return poison(ts, callish.span)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		ptr_add := new(hir.Ptr_Add_Expr, ts.output.allocator)
 		ptr_add^ = {
 			span   = callish.span,
-			ptr    = base,
+			ptr    = ptr,
 			offset = offset,
-			type   = base_type,
-			unit   = base_unit,
+			type   = ptr_type,
+			unit   = ptr_unit,
 		}
-		return ptr_add
+		return hir.Expression(ptr_add)
 
 	case .PtrCast:
 		if !_check_arity("ptr_cast", callish.span, arg_exprs, 2) {
-			return poison(ts, callish.span)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		new_type, type_ok := util.chain_extract(arg_exprs[0].value, hir.Expression, hir.Type)
@@ -198,7 +227,7 @@ _eval_intrinsic_call :: proc(
 
 	case .Transmute:
 		if !_check_arity("transmute", callish.span, arg_exprs, 2) {
-			return poison(ts, callish.span)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		new_type, type_ok := util.chain_extract(arg_exprs[0].value, hir.Expression, hir.Type)
@@ -214,11 +243,221 @@ _eval_intrinsic_call :: proc(
 		_eval_cast(ts, new_type, arg_exprs[1].value, callish.span, arg_exprs[1].span, .Transmute)
 	}
 
-	fmt.panicf(
-		"NOT IMPLEMENTED: intrinsic callable core::%s.%s (#%d: .%s)",
+	diagnostics.emit(
+		.Not_Implemented,
+		callish.span,
+		"intrinsic callable core::%s.%s (#%d: .%s)",
 		resolver.BUILTIN_NAMESPACE_PACKAGES[callee.namespace].path,
 		callee.name,
 		callee.id,
 		callee.id,
 	)
+	return hir.Expression(poison(ts, callish.span))
+}
+
+_eval_minmax :: proc(
+	ts: ^Translation_State,
+	fn_name: common.Identifier,
+	op: common.Binary_Op,
+	args: []_Argument,
+	full_span: common.Span,
+) -> Eval_Result {
+	if len(args) < 2 {
+		diagnostics.emit(
+			.Call_Arity_Mismatch,
+			full_span,
+			"%s(...) requires at least 2 arguments",
+			fn_name,
+		)
+		return hir.Expression(poison(ts, full_span))
+	}
+
+	accumulator: Eval_Result
+	all_ok := true
+	for arg, i in args {
+		if arg.name != nil {
+			diagnostics.emit(
+				.Invalid_Named_Argument,
+				arg.name.?.span,
+				"%s(...) does not take named arguments",
+				fn_name,
+			)
+			all_ok = false
+		}
+
+		arg_type, arg_unit, arg_ok := _type_and_unit(arg.value)
+		if !arg_ok {
+			all_ok = false
+			continue
+		}
+
+		if accumulator == nil {
+			accumulator = ensure_once(ts, arg.value)
+			continue
+		}
+
+		acc_type, acc_unit, has_type := _type_and_unit(accumulator)
+		prev_args_span := common.merge_spans(args[0].span, args[i - 1].span)
+		span_so_far := common.merge_spans(args[0].span, arg.span)
+
+		if result_type, coerce_ok := coerce(acc_type, arg_type); coerce_ok {
+			arg_value := ensure_once(ts, arg.value)
+			res_unit, lhs, rhs, unit_ok := _eval_binop_unit(
+				ts,
+				op,
+				{prev_args_span, accumulator, acc_type, acc_unit},
+				{arg.span, arg_value, arg_type, arg_unit},
+				full_span,
+			)
+			if !unit_ok {
+				return hir.Expression(poison(ts, full_span))
+			}
+
+			if l, r, ok := util.extract_pair(lhs, rhs, Comptime_Value); ok {
+				if !_comptime_binop(op, l.value, r.value, ts.output.allocator).(bool) {
+					accumulator = arg.value
+				}
+				continue
+			}
+
+			real_lhs, l_ok := materialize_expression(ts, lhs, prev_args_span, result_type)
+			real_rhs, r_ok := materialize_expression(ts, rhs, arg.span, result_type)
+
+			assert(!l_ok || !r_ok)
+
+			real_lhs_type, real_lhs_unit, l_ok2 := hir.type_and_unit(real_lhs)
+			real_rhs_type, real_rhs_unit, r_ok2 := hir.type_and_unit(real_rhs)
+			assert(l_ok2 && r_ok2)
+
+			inferred_type, inferred := infer_type(result_type, span_so_far)
+			if !inferred {
+				return hir.Expression(poison(ts, full_span))
+			}
+
+			if !types_equal(real_lhs_type, inferred_type) {
+				cast_expr := new(hir.Cast_Expr, ts.output.allocator)
+				cast_expr^ = {
+					span = span_so_far,
+					type = inferred_type,
+					to   = inferred_type,
+					unit = real_lhs_unit,
+					expr = real_lhs,
+				}
+				real_lhs = ensure_once(ts, cast_expr)
+			}
+
+			if !types_equal(real_rhs_type, inferred_type) {
+				cast_expr := new(hir.Cast_Expr, ts.output.allocator)
+				cast_expr^ = {
+					span = arg.span,
+					type = inferred_type,
+					to   = inferred_type,
+					unit = real_rhs_unit,
+					expr = real_rhs,
+				}
+				real_rhs = ensure_once(ts, cast_expr)
+			}
+
+			cmp := new(hir.Binop_Expr, ts.output.allocator)
+			cmp^ = {
+				span = span_so_far,
+				op   = op,
+				lhs  = real_lhs,
+				rhs  = real_rhs,
+				type = .Boolean,
+				unit = res_unit,
+			}
+			cond := new(hir.Condition_Expr, ts.output.allocator)
+			cond^ = {
+				condition = cmp,
+				if_true   = real_lhs,
+				if_false  = real_rhs,
+				span      = span_so_far,
+				type      = inferred_type,
+				unit      = res_unit,
+			}
+		} else {
+			diag := diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg.span,
+				"every argument of %s(...) must have compatible types",
+				fn_name,
+			)
+			diagnostics.note(diag, "the type of this expression is %s", arg_type)
+			diagnostics.reference(
+				diag,
+				prev_args_span,
+				"the type determined so far is %s",
+				acc_type,
+			)
+			return hir.Expression(poison(ts, full_span))
+		}
+	}
+
+	if !all_ok {
+		return hir.Expression(poison(ts, full_span))
+	}
+
+	return accumulator
+}
+
+
+_eval_len :: proc(
+	ts: ^Translation_State,
+	raw_arg: Eval_Result,
+	arg_span, full_span: common.Span,
+) -> Eval_Result {
+	arg, arg_is_expr := raw_arg.(hir.Expression)
+	arg_type, arg_unit, arg_has_type := hir.type_and_unit(arg)
+
+	// TODO: constant string len
+
+	_generic_len_error :: proc(
+		ts: ^Translation_State,
+		arg_span, full_span: common.Span,
+	) -> hir.Expression {
+		diagnostics.emit(
+			.Argument_Type_Mismatch,
+			arg_span,
+			"len() can only be called on strings and 1D arrays/views",
+		)
+		return poison(ts, full_span)
+	}
+
+	if !arg_is_expr || !arg_has_type {
+		return _generic_len_error(ts, arg_span, full_span)
+	}
+
+	#partial switch concrete in arg_type {
+	case hir.Primitive_Type:
+		if concrete != .String {
+			return _generic_len_error(ts, arg_span, full_span)
+		}
+		field_of := new(hir.Field_Access_Expr, ts.output.allocator)
+		field_of^ = {
+			span = full_span,
+			base = arg,
+			field = common.Name{span = common.collapse_span_to_end(arg_span), id = "length"},
+			type = hir.Primitive_Type.Int,
+			unit = hir.Indeterminate_Unit.No_Unit,
+		}
+		return hir.Expression(field_of)
+	case ^hir.Fixed_Array_Type:
+		panic("TODO: len(Fixed_Array_Type)")
+	case ^hir.Dynamic_Array_Type:
+		panic("TODO: len(Dynamic_Array_Type)")
+	case ^hir.View_Type:
+		if concrete.dimensions != 1 {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_span,
+				"this view has %d dimensions, so len() does not make sense",
+				concrete.dimensions,
+			)
+			return hir.Expression(poison(ts, full_span))
+		}
+		panic("TODO: len(View_Type)")
+	case:
+		return _generic_len_error(ts, arg_span, full_span)
+	}
 }

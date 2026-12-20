@@ -186,13 +186,19 @@ _is_no_unit :: proc(u: hir.Realized_Unit) -> bool {
 	return false
 }
 
+_Binop_Unit_Operand :: struct {
+	span:  common.Span,
+	value: Eval_Result,
+	type:  Comptime_Type,
+	unit:  hir.Realized_Unit,
+}
+
 _eval_binop_unit :: proc(
 	ts: ^Translation_State,
-	binop: ^ast.Binop_Expr,
-	lhs: Eval_Result,
-	lunit: hir.Realized_Unit,
-	rhs: Eval_Result,
-	runit: hir.Realized_Unit,
+	op: common.Binary_Op,
+	left: _Binop_Unit_Operand,
+	right: _Binop_Unit_Operand,
+	full_span: common.Span,
 ) -> (
 	result_unit: hir.Realized_Unit,
 	result_lhs: Eval_Result,
@@ -201,8 +207,7 @@ _eval_binop_unit :: proc(
 ) {
 	_maybe_convert_rhs :: proc(
 		ts: ^Translation_State,
-		binop: ^ast.Binop_Expr,
-		rhs: Eval_Result,
+		rhs: _Binop_Unit_Operand,
 		rmult: exact.Rat,
 	) -> (
 		Eval_Result,
@@ -210,13 +215,13 @@ _eval_binop_unit :: proc(
 	) {
 		// FIXME: this function tends to materialize too early,
 		// and prefers coercing the right unit to match the left even when context would say otherwise
-		if exact.is_one(rmult) || rhs == nil {
-			return rhs, true
+		if exact.is_one(rmult) || rhs.value == nil {
+			return rhs.value, true
 		}
 
-		value := rhs
+		value := rhs.value
 		if comptime, ok := value.(Comptime_Value); ok {
-			materialized, mat_ok := materialize_value(ts, comptime, ast.expression_span(binop.rhs))
+			materialized, mat_ok := materialize_value(ts, comptime, rhs.span)
 			if !mat_ok {
 				return nil, false
 			}
@@ -234,7 +239,7 @@ _eval_binop_unit :: proc(
 
 		expr := new(hir.Unit_Conversion_Expr, ts.output.allocator)
 		expr^ = {
-			span   = ast.expression_span(binop.rhs),
+			span   = rhs.span,
 			expr   = value.(hir.Expression),
 			type   = realized_type,
 			unit   = unit,
@@ -242,6 +247,9 @@ _eval_binop_unit :: proc(
 		}
 		return hir.Expression(expr), true
 	}
+
+	lhs, rhs := left.value, right.value
+	lunit, runit := left.unit, right.unit
 
 	if lhs == nil || rhs == nil {
 		return
@@ -251,7 +259,7 @@ _eval_binop_unit :: proc(
 		return hir.Indeterminate_Unit.No_Unit, lhs, rhs, true
 	}
 
-	switch binop.op {
+	switch op {
 	case .And, .Or:
 		return hir.Indeterminate_Unit.No_Unit, lhs, rhs, true
 
@@ -260,13 +268,13 @@ _eval_binop_unit :: proc(
 		if !coerced {
 			diagnostics.emit(
 				.Unit_Mismatch,
-				binop.span,
+				full_span,
 				"units (%v) and (%v) do not match and do not have any known conversions",
 				lunit,
 				runit,
 			)
 		}
-		converted_rhs, ok := _maybe_convert_rhs(ts, binop, rhs, rmult)
+		converted_rhs, ok := _maybe_convert_rhs(ts, right, rmult)
 		return hir.Indeterminate_Unit.No_Unit, lhs, converted_rhs, ok
 
 	case .Add, .Subtract, .Remainder, .Modulo:
@@ -274,14 +282,14 @@ _eval_binop_unit :: proc(
 		if !coerced {
 			diagnostics.emit(
 				.Unit_Mismatch,
-				binop.span,
+				full_span,
 				"units (%v) and (%v) do not match and do not have any known conversions",
 				lunit,
 				runit,
 			)
 			return
 		}
-		converted_rhs, ok := _maybe_convert_rhs(ts, binop, rhs, rmult)
+		converted_rhs, ok := _maybe_convert_rhs(ts, right, rmult)
 		return coerced_unit, lhs, converted_rhs, ok
 
 	case .Multiply:
@@ -311,10 +319,10 @@ _eval_binop_unit :: proc(
 		}
 		diagnostics.emit(
 			.Invalid_Unit_Operation,
-			binop.span,
+			full_span,
 			"you cannot multiply a unitless value with a value with units (|%v| %s |%v|)",
 			lunit,
-			common.BINARY_OP_STRINGS[binop.op],
+			common.BINARY_OP_STRINGS[op],
 			runit,
 		)
 		return
@@ -356,10 +364,10 @@ _eval_binop_unit :: proc(
 		}
 		diagnostics.emit(
 			.Invalid_Unit_Operation,
-			binop.span,
+			full_span,
 			"you cannot divide a unitless value by a value with units or vice-versa (|%v| %s |%v|)",
 			lunit,
-			common.BINARY_OP_STRINGS[binop.op],
+			common.BINARY_OP_STRINGS[op],
 			runit,
 		)
 		return
@@ -389,7 +397,7 @@ _eval_binop_unit :: proc(
 						} else {
 							diagnostics.emit(
 								.Invalid_Unit_Exponent,
-								ast.expression_span(binop.rhs),
+								right.span,
 								"fractional exponents are not currently supported for values with units",
 							)
 							return
@@ -399,7 +407,7 @@ _eval_binop_unit :: proc(
 			}
 			diagnostics.emit(
 				.Invalid_Unit_Exponent,
-				ast.expression_span(binop.rhs),
+				right.span,
 				"exponents of unit expressions must be statically known unitless integers",
 			)
 			return
@@ -409,7 +417,7 @@ _eval_binop_unit :: proc(
 		   rhs_canonical && units.num_components(rhs_unit) > 0 {
 			diagnostics.emit(
 				.Invalid_Unit_Exponent,
-				ast.expression_span(binop.rhs),
+				right.span,
 				"exponents must be unitless or ratios",
 			)
 			return

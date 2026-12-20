@@ -39,11 +39,14 @@ Builtin_ID :: enum {
 	Anno_Pure,
 	Anno_Layout,
 	Anno_Diverges,
-	Abs,
-	Min,
-	Max,
-	Len,
-	Shape,
+	Abs, // produces an expression that turns negative values positive
+	Min, // produces an expression that selects the smallest argument
+	Max, // produces an expression that selects the largest argument
+	Len, // length of a string or 1d array
+	Cap, // dynamic array capacity
+	Shape, // shape of any array, expressed as a fixed array
+	Count, // total number of indexable elements of any collection
+	Type_Size, // the size of any given type, or a value's type
 	RawPtr,
 	Pointer,
 	PtrAdd,
@@ -126,7 +129,10 @@ BUILTINS := [Builtin_ID]Builtin {
 	.Min = {name = "min", kind = .Callable},
 	.Max = {name = "max", kind = .Callable},
 	.Len = {name = "len", kind = .Callable},
+	.Cap = {name = "cap", kind = .Callable},
 	.Shape = {name = "shape", kind = .Callable},
+	.Count = {name = "count", kind = .Callable},
+	.Type_Size = {name = "sizeof", kind = .Callable},
 
 	// = core::unsafe =
 	.RawPtr = {namespace = .Unsafe, name = "RawPtr", kind = .Primitive_Type},

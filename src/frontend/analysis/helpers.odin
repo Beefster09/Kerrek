@@ -54,6 +54,30 @@ poison :: proc(ts: ^Translation_State, span: common.Span) -> ^hir.Poison {
 	return p
 }
 
+ensure_once :: proc {
+	_eval_res_ensure_once,
+	_realized_ensure_once,
+}
+
+_eval_res_ensure_once :: proc(ts: ^Translation_State, res: Eval_Result) -> Eval_Result {
+	if expr, ok := res.(hir.Expression); ok {
+		return _realized_ensure_once(ts, expr)
+	}
+	return res
+}
+
+_realized_ensure_once :: proc(ts: ^Translation_State, expr: hir.Expression) -> hir.Expression {
+	if once, already_once := expr.(^hir.Evaluate_Once); already_once {
+		return once
+	}
+	once := new(hir.Evaluate_Once, ts.output.allocator)
+	once^ = {
+		expr = expr,
+		key  = transmute(hir.Evaluate_Once_Key)once,
+	}
+	return once
+}
+
 eval_const_int :: proc(
 	ts: ^Translation_State,
 	expr: ast.Expression,

@@ -299,7 +299,7 @@ _process_func_annotations :: proc(
 _Argument :: struct {
 	span:  common.Span,
 	value: Eval_Result,
-	name:  Maybe(common.Identifier),
+	name:  Maybe(common.Name),
 }
 
 _arg_list :: proc(
@@ -364,14 +364,7 @@ _arg_list :: proc(
 			continue
 		}
 
-		append(
-			&args,
-			_Argument {
-				span = arg.span,
-				name = arg.name.?.id if arg.name != nil else nil,
-				value = value,
-			},
-		)
+		append(&args, _Argument{span = arg.span, name = arg.name, value = value})
 	}
 
 	if !ok {
@@ -410,7 +403,7 @@ _build_func_call :: proc(
 			}
 			param_idx = -1
 			for param, i in sf_params {
-				if param.name.id == arg.name.? {
+				if arg_name, has_name := arg.name.?; has_name && param.name.id == arg_name.id {
 					param_idx = i
 					break
 				}

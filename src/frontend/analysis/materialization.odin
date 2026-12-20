@@ -231,6 +231,38 @@ materialize_primitive :: proc(
 	return expr
 }
 
+materialize_expression :: proc(
+	ts: ^Translation_State,
+	value: Eval_Result,
+	span: common.Span,
+	as_type: Comptime_Type,
+) -> (
+	hir.Expression,
+	bool,
+) {
+	switch value in value {
+	case Comptime_Value:
+		return materialize_value(ts, value, span, as_type.(hir.Type) or_else nil)
+	case hir.Expression:
+		return value, true
+	case Placeholder:
+		diagnostics.emit(.Symbol_Not_Operand, span, "_ is not valid in this context")
+	case ^resolver.Import:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			span,
+			"this is an import, which is not a valid as a value",
+		)
+	case ^resolver.Builtin:
+		diagnostics.emit(
+			.Symbol_Not_Operand,
+			span,
+			"this is a builtin that is not valid as a value",
+		)
+	}
+
+	return nil, false
+}
 
 _materialize_decimal :: proc(
 	target: hir.Fixed_Decimal,

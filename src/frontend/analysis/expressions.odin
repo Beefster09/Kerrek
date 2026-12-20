@@ -992,7 +992,7 @@ _eval_callish_expr :: proc(
 	ts: ^Translation_State,
 	callish: ^ast.Callish_Expr,
 	scope: resolver.Scope,
-) -> hir.Expression {
+) -> Eval_Result {
 	evaluated_callee := evaluate(ts, callish.callee, scope)
 
 	switch callee in evaluated_callee {
@@ -1003,15 +1003,15 @@ _eval_callish_expr :: proc(
 	case hir.Expression:
 		if c, is_poison := callee.(^hir.Poison); is_poison {
 			c.span = callish.span
-			return c
+			return hir.Expression(c)
 		}
 		return _eval_normal_call(ts, callish, callee, scope)
 	case Placeholder:
 		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "_ is not callable")
-		return poison(ts, callish.span)
+		return hir.Expression(poison(ts, callish.span))
 	case ^resolver.Import:
 		diagnostics.emit(.Not_Callable, ast.span(callish.callee), "imports are not callable")
-		return poison(ts, callish.span)
+		return hir.Expression(poison(ts, callish.span))
 	case ^resolver.Builtin:
 		#partial switch callee.kind {
 		case .Callable:
@@ -1019,9 +1019,9 @@ _eval_callish_expr :: proc(
 		case .Parametric_Type:
 			type, ok := _build_parametric_builtin_type(ts, callee, callish, scope)
 			if ok {
-				return type
+				return hir.Expression(type)
 			} else {
-				return poison(ts, callish.span)
+				return hir.Expression(poison(ts, callish.span))
 			}
 		case:
 			diagnostics.emit(
@@ -1033,7 +1033,7 @@ _eval_callish_expr :: proc(
 		}
 	}
 
-	return poison(ts, callish.span)
+	return hir.Expression(poison(ts, callish.span))
 }
 
 _eval_normal_call :: proc(

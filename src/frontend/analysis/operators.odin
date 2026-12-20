@@ -396,7 +396,13 @@ _eval_binop :: proc(
 		return hir.Expression(poison(ts, binop.span))
 	}
 
-	res_unit, u_lhs, u_rhs, unit_ok := _eval_binop_unit(ts, binop, lhs, lunit, rhs, runit)
+	res_unit, u_lhs, u_rhs, unit_ok := _eval_binop_unit(
+		ts,
+		binop.op,
+		{ast.expression_span(binop.lhs), lhs, ltype, lunit},
+		{ast.expression_span(binop.rhs), rhs, rtype, runit},
+		binop.span,
+	)
 	if !unit_ok {
 		return hir.Expression(poison(ts, binop.span))
 	}
@@ -427,123 +433,52 @@ _eval_binop :: proc(
 		}
 	}
 
-	l: hir.Expression
-	l_ok := true
-	switch value in u_lhs {
-	case Comptime_Value:
-		l, l_ok = materialize_value(
-			ts,
-			value,
-			ast.span(binop.lhs),
-			coerced_type.(hir.Type) or_else nil,
-		)
-	case hir.Expression:
-		l = value
-	case Placeholder:
-		diagnostics.emit(
-			.Symbol_Not_Operand,
-			ast.span(binop.lhs),
-			"_ is not a valid operand of binary %s",
-			common.BINARY_OP_STRINGS[binop.op],
-		)
-		return hir.Expression(poison(ts, binop.span))
-	case ^resolver.Import:
-		diagnostics.emit(
-			.Symbol_Not_Operand,
-			ast.span(binop.lhs),
-			"this is an import, which is not a valid operand of %s",
-			common.BINARY_OP_STRINGS[binop.op],
-		)
-		return hir.Expression(poison(ts, binop.span))
-	case ^resolver.Builtin:
-		diagnostics.emit(
-			.Symbol_Not_Operand,
-			ast.span(binop.lhs),
-			"this is a builtin, which is not a valid operand of %s",
-			common.BINARY_OP_STRINGS[binop.op],
-		)
-		return hir.Expression(poison(ts, binop.span))
-	}
-	r: hir.Expression
-	r_ok := true
-	switch value in u_rhs {
-	case Comptime_Value:
-		r, r_ok = materialize_value(
-			ts,
-			value,
-			ast.expression_span(binop.rhs),
-			coerced_type.(hir.Type) or_else nil,
-		)
-	case hir.Expression:
-		r = value
-	case Placeholder:
-		diagnostics.emit(
-			.Symbol_Not_Operand,
-			ast.span(binop.lhs),
-			"_ is not a valid operand of binary %s",
-			common.BINARY_OP_STRINGS[binop.op],
-		)
-		return hir.Expression(poison(ts, binop.span))
-	case ^resolver.Import:
-		diagnostics.emit(
-			.Symbol_Not_Operand,
-			ast.span(binop.rhs),
-			"this is an import, which is not a valid operand of %s",
-			common.BINARY_OP_STRINGS[binop.op],
-		)
-		return hir.Expression(poison(ts, binop.span))
-	case ^resolver.Builtin:
-		diagnostics.emit(
-			.Symbol_Not_Operand,
-			ast.span(binop.rhs),
-			"this is a builtin, which is not a valid operand of %s",
-			common.BINARY_OP_STRINGS[binop.op],
-		)
-		return hir.Expression(poison(ts, binop.span))
-	}
+	real_lhs, l_ok := materialize_expression(ts, u_lhs, ast.span(binop.lhs), coerced_type)
+	real_rhs, r_ok := materialize_expression(ts, u_rhs, ast.span(binop.rhs), coerced_type)
+
 	if !l_ok || !r_ok {
 		return hir.Expression(poison(ts, binop.span))
 	}
+
+	real_lhs_type, real_lhs_unit, l_ok2 := hir.type_and_unit(real_lhs)
+	real_rhs_type, real_rhs_unit, r_ok2 := hir.type_and_unit(real_rhs)
+	assert(l_ok2 && r_ok2)
 
 	inferred_type, inferred := infer_type(coerced_type, binop.span)
 	if !inferred {
 		return hir.Expression(poison(ts, binop.span))
 	}
 
-	if _, flexible := ltype.(Flexible_Type); !flexible && ltype != coerced_type {
-		_, unit, has_value := hir.type_and_unit(l)
-		assert(has_value)
+	if !types_equal(real_lhs_type, inferred_type) {
 		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
 		cast_expr^ = {
 			span = ast.expression_span(binop.lhs),
 			type = inferred_type,
 			to   = inferred_type,
-			unit = unit,
-			expr = l,
+			unit = real_lhs_unit,
+			expr = real_lhs,
 		}
-		l = cast_expr
+		real_lhs = cast_expr
 	}
 
-	if _, flexible := rtype.(Flexible_Type); !flexible && rtype != coerced_type {
-		_, unit, has_value := hir.type_and_unit(r)
-		assert(has_value)
+	if !types_equal(real_rhs_type, inferred_type) {
 		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
 		cast_expr^ = {
 			span = ast.expression_span(binop.rhs),
 			type = inferred_type,
 			to   = inferred_type,
-			unit = unit,
-			expr = r,
+			unit = real_rhs_unit,
+			expr = real_rhs,
 		}
-		r = cast_expr
+		real_rhs = cast_expr
 	}
 
 	result := new(hir.Binop_Expr, ts.output.allocator)
 	result^ = {
 		span = binop.span,
 		op   = binop.op,
-		lhs  = l,
-		rhs  = r,
+		lhs  = real_lhs,
+		rhs  = real_rhs,
 		type = inferred_type if binop.op in common.ARITHMETIC_BINOPS else .Boolean,
 		unit = res_unit,
 	}
@@ -667,7 +602,13 @@ _eval_static_power :: proc(
 	ltype, lunit, _ := _type_and_unit(base)
 	rtype, runit, _ := _type_and_unit(exp)
 
-	res_unit, u_lhs, u_rhs, unit_ok := _eval_binop_unit(ts, binop, base, lunit, exp, runit)
+	res_unit, u_lhs, u_rhs, unit_ok := _eval_binop_unit(
+		ts,
+		binop.op,
+		{ast.expression_span(binop.lhs), base, ltype, lunit},
+		{ast.expression_span(binop.rhs), exp, rtype, runit},
+		binop.span,
+	)
 	if !unit_ok {
 		return hir.Expression(poison(ts, binop.span))
 	}
@@ -902,7 +843,13 @@ _try_decimal_binop :: proc(
 		}
 	}
 
-	result_unit, u_lhs, u_rhs, units_ok := _eval_binop_unit(ts, binop, lhs, lunit, rhs, runit)
+	result_unit, u_lhs, u_rhs, units_ok := _eval_binop_unit(
+		ts,
+		binop.op,
+		{ast.expression_span(binop.lhs), lhs, ltype, lunit},
+		{ast.expression_span(binop.rhs), rhs, rtype, runit},
+		binop.span,
+	)
 	if !units_ok {
 		return hir.Expression(poison(ts, binop.span)), true
 	}

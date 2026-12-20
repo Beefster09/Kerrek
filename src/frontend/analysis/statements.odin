@@ -488,12 +488,8 @@ _compound_assign_stmt :: proc(
 		unreachable()
 	}
 
-	once := new(hir.Evaluate_Once, ts.output.allocator)
+	once := ensure_once(ts, dest)
 	assignment := new(hir.Assign_Statement, ts.output.allocator)
-	once^ = {
-		expr = dest,
-		key  = transmute(hir.Evaluate_Once_Key)once,
-	}
 	inner_dest^ = once
 
 	return _assign_common(ts, stmt.span, once, value)

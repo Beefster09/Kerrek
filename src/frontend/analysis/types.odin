@@ -428,12 +428,7 @@ _comptime_underlying_type :: proc(t: Comptime_Type) -> Comptime_Type {
 	case Flexible_Type:
 		return comptime_type
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case ^hir.Distinct_Type:
-			return _comptime_underlying_type(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return _comptime_underlying_type(concrete.base)
-		}
+		return _realized_underlying_type(comptime_type)
 	}
 	return t
 }
@@ -447,97 +442,99 @@ _realized_underlying_type :: proc(t: hir.Type) -> hir.Type {
 	return t
 }
 
-types_equal :: proc(a, b: Comptime_Type) -> bool {
+types_equal :: proc {
+	_realized_types_equal,
+	_comptime_types_equal,
+}
+_comptime_types_equal :: proc(a, b: Comptime_Type) -> bool {
 	switch a in a {
 	case Flexible_Type:
 		b, ok := b.(Flexible_Type)
 		return ok && a.affinity == b.affinity
-
 	case hir.Type:
 		b, ok := b.(hir.Type)
-		if !ok {
-			return false
-		}
-
-		switch a in a {
-		case hir.Primitive_Type:
-			b, ok := b.(hir.Primitive_Type)
-			return ok && a == b
-
-		case hir.Fixed_Decimal:
-			b, ok := b.(hir.Fixed_Decimal)
-			return ok && a.digits == b.digits && a.scale == b.scale
-
-		case ^hir.Struct_Type:
-			b, ok := b.(^hir.Struct_Type)
-			return ok && a == b
-
-		case ^hir.Enum_Type:
-			b, ok := b.(^hir.Enum_Type)
-			return ok && a == b
-
-		case ^hir.Distinct_Type:
-			b, ok := b.(^hir.Distinct_Type)
-			return ok && a == b
-
-		case ^hir.Interface:
-			b, ok := b.(^hir.Interface)
-			return ok && a == b
-
-		case ^hir.Generic_Type:
-			// TODO: Implement generic type equality.
-			return false
-
-		case ^hir.Func_Type:
-			// TODO: Implement function type equality.
-			return false
-
-		case ^hir.Fixed_Array_Type:
-			b, ok := b.(^hir.Fixed_Array_Type)
-			if !ok || !types_equal(a.elem, b.elem) || len(a.shape) != len(b.shape) {
-				return false
-			}
-			for size, i in a.shape {
-				if size != b.shape[i] {
-					return false
-				}
-			}
-			return true
-
-		case ^hir.Dynamic_Array_Type:
-			b, ok := b.(^hir.Dynamic_Array_Type)
-			return ok && types_equal(a.elem, b.elem)
-
-		case ^hir.View_Type:
-			b, ok := b.(^hir.View_Type)
-			return ok && a.dimensions == b.dimensions && types_equal(a.elem, b.elem)
-
-		case ^hir.Map_Type:
-			b, ok := b.(^hir.Map_Type)
-			return ok && types_equal(a.key, b.key) && types_equal(a.value, b.value)
-
-		case ^hir.Optional_Type:
-			b, ok := b.(^hir.Optional_Type)
-			return ok && types_equal(a.base, b.base)
-
-		case ^hir.Pointer_Type:
-			b, ok := b.(^hir.Pointer_Type)
-			return ok && a.ownership == b.ownership && types_equal(a.to, b.to)
-
-		case ^hir.Tagged_Type:
-			b, ok := b.(^hir.Tagged_Type)
-			if !ok || !types_equal(a.base, b.base) || len(a.tags) != len(b.tags) {
-				return false
-			}
-			for tag, i in a.tags {
-				if tag != b.tags[i] {
-					return false
-				}
-			}
-			return true
-		}
+		return ok && _realized_types_equal(a, b)
 	}
+	return false
+}
+_realized_types_equal :: proc(a, b: hir.Type) -> bool {
+	switch a in a {
+	case hir.Primitive_Type:
+		b, ok := b.(hir.Primitive_Type)
+		return ok && a == b
 
+	case hir.Fixed_Decimal:
+		b, ok := b.(hir.Fixed_Decimal)
+		return ok && a.digits == b.digits && a.scale == b.scale
+
+	case ^hir.Struct_Type:
+		b, ok := b.(^hir.Struct_Type)
+		return ok && a == b
+
+	case ^hir.Enum_Type:
+		b, ok := b.(^hir.Enum_Type)
+		return ok && a == b
+
+	case ^hir.Distinct_Type:
+		b, ok := b.(^hir.Distinct_Type)
+		return ok && a == b
+
+	case ^hir.Interface:
+		b, ok := b.(^hir.Interface)
+		return ok && a == b
+
+	case ^hir.Generic_Type:
+		// TODO: Implement generic type equality.
+		return false
+
+	case ^hir.Func_Type:
+		// TODO: Implement function type equality.
+		return false
+
+	case ^hir.Fixed_Array_Type:
+		b, ok := b.(^hir.Fixed_Array_Type)
+		if !ok || !types_equal(a.elem, b.elem) || len(a.shape) != len(b.shape) {
+			return false
+		}
+		for size, i in a.shape {
+			if size != b.shape[i] {
+				return false
+			}
+		}
+		return true
+
+	case ^hir.Dynamic_Array_Type:
+		b, ok := b.(^hir.Dynamic_Array_Type)
+		return ok && types_equal(a.elem, b.elem)
+
+	case ^hir.View_Type:
+		b, ok := b.(^hir.View_Type)
+		return ok && a.dimensions == b.dimensions && types_equal(a.elem, b.elem)
+
+	case ^hir.Map_Type:
+		b, ok := b.(^hir.Map_Type)
+		return ok && types_equal(a.key, b.key) && types_equal(a.value, b.value)
+
+	case ^hir.Optional_Type:
+		b, ok := b.(^hir.Optional_Type)
+		return ok && types_equal(a.base, b.base)
+
+	case ^hir.Pointer_Type:
+		b, ok := b.(^hir.Pointer_Type)
+		return ok && a.ownership == b.ownership && types_equal(a.to, b.to)
+
+	case ^hir.Tagged_Type:
+		b, ok := b.(^hir.Tagged_Type)
+		if !ok || !types_equal(a.base, b.base) || len(a.tags) != len(b.tags) {
+			return false
+		}
+		for tag, i in a.tags {
+			if tag != b.tags[i] {
+				return false
+			}
+		}
+		return true
+	}
 	return false
 }
 
@@ -548,11 +545,33 @@ is_assignable_to :: proc(dest, value: hir.Type) -> bool {
 
 is_numeric :: proc {
 	_primitive_is_numeric,
-// _realized_is_numeric,
-// _comptime_is_numeric,
+	_realized_is_numeric,
+	_comptime_is_numeric,
+}
+_comptime_is_numeric :: proc(t: Comptime_Type) -> bool {
+	switch concrete in t {
+	case Flexible_Type:
+		#partial switch concrete.affinity {
+		case .Any_Zero, .Unsigned_Integer, .Integer, .Decimal, .Binary_Float, .Rational:
+			return true
+		}
+	case hir.Type:
+		return _realized_is_numeric(concrete)
+	}
+	return false
+}
+_realized_is_numeric :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in underlying_type(t) {
+	case hir.Primitive_Type:
+		return _primitive_is_numeric(concrete)
+	case hir.Fixed_Decimal:
+		return true
+	}
+	return false
 }
 
 is_integer :: proc {
+	_realized_is_integer,
 	_comptime_is_integer,
 }
 _comptime_is_integer :: proc(t: Comptime_Type) -> bool {
@@ -563,60 +582,84 @@ _comptime_is_integer :: proc(t: Comptime_Type) -> bool {
 			return true
 		}
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case ^hir.Distinct_Type:
-			return is_integer(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_integer(concrete.base)
-		case hir.Fixed_Decimal:
-			return concrete.scale < 0
-		case hir.Primitive_Type:
-			return PRIMITIVE_TYPE_METADATA[concrete].numeric_class == .Integer
-		}
+		return _realized_is_integer(comptime_type)
+	}
+	return false
+}
+_realized_is_integer :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case ^hir.Distinct_Type:
+		return _realized_is_integer(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_integer(concrete.base)
+	case hir.Fixed_Decimal:
+		return concrete.scale < 0
+	case hir.Primitive_Type:
+		return PRIMITIVE_TYPE_METADATA[concrete].numeric_class == .Integer
 	}
 	return false
 }
 
-is_decimal :: proc(t: Comptime_Type) -> bool {
+is_decimal :: proc {
+	_realized_is_decimal,
+	_comptime_is_decimal,
+}
+_comptime_is_decimal :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		return comptime_type.affinity == .Decimal
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case hir.Primitive_Type:
-			return concrete == .AnyDecimal
-		case ^hir.Distinct_Type:
-			return is_decimal(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_decimal(concrete.base)
-		case hir.Fixed_Decimal:
-			return concrete.scale != 0
-		}
+		return _realized_is_decimal(comptime_type)
+	}
+	return false
+}
+_realized_is_decimal :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case hir.Primitive_Type:
+		return concrete == .AnyDecimal
+	case ^hir.Distinct_Type:
+		return _realized_is_decimal(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_decimal(concrete.base)
+	case hir.Fixed_Decimal:
+		return concrete.scale != 0
 	}
 	return false
 }
 
-is_binfloat :: proc(t: Comptime_Type) -> bool {
+is_binfloat :: proc {
+	_realized_is_binfloat,
+	_comptime_is_binfloat,
+}
+_comptime_is_binfloat :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		return comptime_type.affinity == .Binary_Float
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case ^hir.Distinct_Type:
-			return is_binfloat(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_binfloat(concrete.base)
-		case hir.Primitive_Type:
-			#partial switch concrete {
-			case .Real64, .Real32, .Real16:
-				return true
-			}
+		return _realized_is_binfloat(comptime_type)
+	}
+	return false
+}
+_realized_is_binfloat :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case ^hir.Distinct_Type:
+		return _realized_is_binfloat(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_binfloat(concrete.base)
+	case hir.Primitive_Type:
+		#partial switch concrete {
+		case .Real64, .Real32, .Real16:
+			return true
 		}
 	}
 	return false
 }
 
-is_signed :: proc(t: Comptime_Type) -> bool {
+is_signed :: proc {
+	_realized_is_signed,
+	_comptime_is_signed,
+}
+_comptime_is_signed :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		switch comptime_type.affinity {
@@ -632,171 +675,223 @@ is_signed :: proc(t: Comptime_Type) -> bool {
 			return false
 		}
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case ^hir.Distinct_Type:
-			return is_signed(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_signed(concrete.base)
-		case hir.Fixed_Decimal:
-			return true
-		case hir.Primitive_Type:
-			return PRIMITIVE_TYPE_METADATA[concrete].signedness == .Signed
-		}
+		return _realized_is_signed(comptime_type)
+	}
+	return false
+}
+_realized_is_signed :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case ^hir.Distinct_Type:
+		return _realized_is_signed(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_signed(concrete.base)
+	case hir.Fixed_Decimal:
+		return true
+	case hir.Primitive_Type:
+		return PRIMITIVE_TYPE_METADATA[concrete].signedness == .Signed
 	}
 	return false
 }
 
-is_boolean :: proc(t: Comptime_Type) -> bool {
+is_boolean :: proc {
+	_realized_is_boolean,
+	_comptime_is_boolean,
+}
+_comptime_is_boolean :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		return comptime_type.affinity == .Boolean
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case ^hir.Distinct_Type:
-			return is_boolean(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_boolean(concrete.base)
-		case hir.Primitive_Type:
-			return concrete == .Boolean
-		}
+		return _realized_is_boolean(comptime_type)
+	}
+	return false
+}
+_realized_is_boolean :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case ^hir.Distinct_Type:
+		return _realized_is_boolean(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_boolean(concrete.base)
+	case hir.Primitive_Type:
+		return concrete == .Boolean
 	}
 	return false
 }
 
-is_string :: proc(t: Comptime_Type) -> bool {
+is_string :: proc {
+	_realized_is_string,
+	_comptime_is_string,
+}
+_comptime_is_string :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		return comptime_type.affinity == .String
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case ^hir.Distinct_Type:
-			return is_string(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_string(concrete.base)
-		case hir.Primitive_Type:
-			return concrete == .String
-		}
+		return _realized_is_string(comptime_type)
+	}
+	return false
+}
+_realized_is_string :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case ^hir.Distinct_Type:
+		return _realized_is_string(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_string(concrete.base)
+	case hir.Primitive_Type:
+		return concrete == .String
 	}
 	return false
 }
 
-is_rune :: proc(t: Comptime_Type) -> bool {
+is_rune :: proc {
+	_realized_is_rune,
+	_comptime_is_rune,
+}
+_comptime_is_rune :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		return comptime_type.affinity == .Rune
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case ^hir.Distinct_Type:
-			return is_rune(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_rune(concrete.base)
-		case hir.Primitive_Type:
-			return concrete == .Rune
-		}
+		return _realized_is_rune(comptime_type)
+	}
+	return false
+}
+_realized_is_rune :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case ^hir.Distinct_Type:
+		return _realized_is_rune(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_rune(concrete.base)
+	case hir.Primitive_Type:
+		return concrete == .Rune
 	}
 	return false
 }
 
-is_pointer :: proc(t: Comptime_Type) -> bool {
+is_pointer :: proc {
+	_realized_is_pointer,
+	_comptime_is_pointer,
+}
+_comptime_is_pointer :: proc(t: Comptime_Type) -> bool {
 	switch comptime_type in t {
 	case Flexible_Type:
 		return false
 	case hir.Type:
-		#partial switch concrete in comptime_type {
-		case hir.Primitive_Type:
-			return concrete == .RawPtr
-		case ^hir.Distinct_Type:
-			return is_pointer(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_pointer(concrete.base)
-		case ^hir.Pointer_Type:
-			return true
-		}
+		return _realized_is_pointer(comptime_type)
+	}
+	return false
+}
+_realized_is_pointer :: proc(t: hir.Type) -> bool {
+	#partial switch concrete in t {
+	case hir.Primitive_Type:
+		return concrete == .RawPtr
+	case ^hir.Distinct_Type:
+		return _realized_is_pointer(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_pointer(concrete.base)
+	case ^hir.Pointer_Type:
+		return true
 	}
 	return false
 }
 
-is_zeroable :: proc(typ: Comptime_Type) -> bool {
-	switch comptime_type in typ {
+is_zeroable :: proc {
+	_realized_is_zeroable,
+	_comptime_is_zeroable,
+}
+_comptime_is_zeroable :: proc(t: Comptime_Type) -> bool {
+	switch comptime_type in t {
 	case Flexible_Type:
 		return true
 	case hir.Type:
-		switch concrete in comptime_type {
-		case hir.Primitive_Type:
-			return concrete != .TypeID
-		case hir.Fixed_Decimal:
-			return true
-		case ^hir.Interface:
-			return false
-		case ^hir.Enum_Type:
-			return false
-		case ^hir.Struct_Type:
-			for field in concrete.fields {
-				if !is_zeroable(field.type) {
-					return false
-				}
+		return _realized_is_zeroable(comptime_type)
+	}
+	return false
+}
+_realized_is_zeroable :: proc(t: hir.Type) -> bool {
+	switch concrete in t {
+	case hir.Primitive_Type:
+		return concrete != .TypeID
+	case hir.Fixed_Decimal:
+		return true
+	case ^hir.Interface:
+		return false
+	case ^hir.Enum_Type:
+		return false
+	case ^hir.Struct_Type:
+		for field in concrete.fields {
+			if !_realized_is_zeroable(field.type) {
+				return false
 			}
-			return true
-		case ^hir.Fixed_Array_Type:
-			return is_zeroable(concrete.elem)
-		case ^hir.Pointer_Type:
-			return concrete.ownership == .Unsafe || concrete.ownership == .Weak
-		case ^hir.Distinct_Type:
-			return is_zeroable(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_zeroable(concrete.base)
-		case ^hir.Func_Type:
-			return false
-		case ^hir.Generic_Type:
-			panic("calling is_zeroable() on generics is not valid")
-		case ^hir.Dynamic_Array_Type:
-			return true
-		case ^hir.View_Type:
-			return true
-		case ^hir.Map_Type:
-			return true
-		case ^hir.Optional_Type:
-			return true
-		case:
-			return true
 		}
+		return true
+	case ^hir.Fixed_Array_Type:
+		return _realized_is_zeroable(concrete.elem)
+	case ^hir.Pointer_Type:
+		return concrete.ownership == .Unsafe || concrete.ownership == .Weak
+	case ^hir.Distinct_Type:
+		return _realized_is_zeroable(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_zeroable(concrete.base)
+	case ^hir.Func_Type:
+		return false
+	case ^hir.Generic_Type:
+		panic("calling is_zeroable() on generics is not valid")
+	case ^hir.Dynamic_Array_Type:
+		return true
+	case ^hir.View_Type:
+		return true
+	case ^hir.Map_Type:
+		return true
+	case ^hir.Optional_Type:
+		return true
+	case:
+		return true
 	}
 	return false
 }
 
-is_nilable :: proc(typ: Comptime_Type) -> bool {
-	switch comptime_type in typ {
+is_nilable :: proc {
+	_realized_is_nilable,
+	_comptime_is_nilable,
+}
+_comptime_is_nilable :: proc(t: Comptime_Type) -> bool {
+	switch comptime_type in t {
 	case Flexible_Type:
 		return true
 	case hir.Type:
-		switch concrete in comptime_type {
-		case ^hir.Interface,
-		     ^hir.Enum_Type,
-		     ^hir.Struct_Type,
-		     ^hir.Fixed_Array_Type,
-		     hir.Fixed_Decimal,
-		     ^hir.Func_Type:
-			return false
-		case ^hir.Pointer_Type:
-			return concrete.ownership == .Unsafe || concrete.ownership == .Weak
-		case ^hir.Distinct_Type:
-			return is_nilable(concrete.underlying)
-		case ^hir.Tagged_Type:
-			return is_nilable(concrete.base)
-		case hir.Primitive_Type:
-			return concrete == .Any || concrete == .RawPtr
-		case ^hir.Generic_Type:
-		case ^hir.Dynamic_Array_Type:
-			return true
-		case ^hir.View_Type:
-			return true
-		case ^hir.Map_Type:
-			return true
-		case ^hir.Optional_Type:
-			return true
-		case:
-			unreachable()
-		}
+		return _realized_is_nilable(comptime_type)
+	}
+	return false
+}
+_realized_is_nilable :: proc(t: hir.Type) -> bool {
+	switch concrete in t {
+	case ^hir.Interface,
+	     ^hir.Enum_Type,
+	     ^hir.Struct_Type,
+	     ^hir.Fixed_Array_Type,
+	     hir.Fixed_Decimal,
+	     ^hir.Func_Type:
+		return false
+	case ^hir.Pointer_Type:
+		return concrete.ownership == .Unsafe || concrete.ownership == .Weak
+	case ^hir.Distinct_Type:
+		return _realized_is_nilable(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_is_nilable(concrete.base)
+	case hir.Primitive_Type:
+		return concrete == .Any || concrete == .RawPtr
+	case ^hir.Generic_Type:
+	case ^hir.Dynamic_Array_Type:
+		return true
+	case ^hir.View_Type:
+		return true
+	case ^hir.Map_Type:
+		return true
+	case ^hir.Optional_Type:
+		return true
+	case:
+		unreachable()
 	}
 	return false
 }
@@ -835,7 +930,11 @@ fmt_realized_type :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 	return false
 }
 
-write_comptime_type :: proc(w: io.Writer, type: Comptime_Type) {
+write_comptime_type :: proc {
+	write_type,
+	_comptime_write_type,
+}
+_comptime_write_type :: proc(w: io.Writer, type: Comptime_Type) {
 	switch type in type {
 	case Flexible_Type:
 		switch type.affinity {
