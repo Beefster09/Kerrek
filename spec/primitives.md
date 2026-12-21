@@ -160,9 +160,15 @@ All other operations are not allowed
 
 ## Byte
 
-A byte is a single 8-bit value without numeric semantics. It can be converted to and from numeric types and accepts both integer and rune literals (and folded constants) within range, but does not support any operators besides `==` and `!=`.
+A byte is a single 8-bit value without numeric semantics. It can be converted to and from numeric types and accepts both integer and rune literals (and folded constants) within range.
 
 The zero value is 0x00
+
+### Operator Semantics
+
+Bytes are fully comparable, supporting all six comparison operators.
+
+All other operations are not allowed
 
 
 # Truthiness

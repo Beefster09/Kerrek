@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:reflect"
 
 import "../../common"
+import "../../common/exact"
 import "../../util"
 import "../ast"
 import "../diagnostics"
@@ -127,7 +128,10 @@ build_block :: proc(
 			append(&body, if_stmt)
 
 		case ^ast.Each_Loop:
-			diagnostics.emit(.Not_Implemented, stmt.span, "TODO: loop i, x in c ...")
+			loop := _build_each_loop(ts, stmt, func, &locals)
+			if loop != nil {
+				append(&body, loop)
+			}
 
 		case ^ast.Step_Loop:
 			loop := _build_step_loop(ts, stmt, func, &locals)
@@ -489,7 +493,6 @@ _compound_assign_stmt :: proc(
 	}
 
 	once := ensure_once(ts, dest)
-	assignment := new(hir.Assign_Statement, ts.output.allocator)
 	inner_dest^ = once
 
 	return _assign_common(ts, stmt.span, once, value)
@@ -778,7 +781,7 @@ _build_step_loop :: proc(
 	all_ok := true
 	control_scope := resolver.temp_scope(outer_scope)
 
-	// TODO: put labels in scope (needs symbol identity for labels)
+	// TODO: put label in scope (needs symbol identity for labels)
 
 	init := make([]^hir.Local_Variable, len(src.init), ts.output.allocator)
 	for control_var, i in src.init {
@@ -827,6 +830,198 @@ _build_step_loop :: proc(
 		post_steps = post_steps,
 		condition  = condition,
 		cond_pos   = src.cond_pos,
+		body       = body,
+	}
+	return loop
+}
+
+_build_each_loop :: proc(
+	ts: ^Translation_State,
+	src: ^ast.Each_Loop,
+	func: ^resolver.Function,
+	outer_scope: resolver.Scope,
+) -> ^hir.Loop {
+	all_ok := true
+	control_scope := resolver.temp_scope(outer_scope)
+
+	// TODO: put label in scope (needs symbol identity for labels)
+
+	init := make([dynamic]^hir.Local_Variable, 0, 3, ts.output.allocator)
+	pre_steps := make([dynamic]hir.Statement, ts.output.allocator)
+	post_steps := make([dynamic]hir.Statement, ts.output.allocator)
+	condition: hir.Expression
+
+	switch over in src.over {
+	case ast.Expression:
+		panic("TODO: each loop over a collection or iterator")
+	case ^ast.Range_Expr:
+		if src.index != nil {
+			diagnostics.emit(
+				.Invalid_Loop_Control_Variable,
+				src.index.?.span,
+				"index loop variables are not valid for range loops",
+			)
+		}
+
+		counter_unit := ast.Inferred_Unit {
+			span = common.collapse_span_to_end(src.value.span),
+		}
+		counter_ast := ast.Local_Variable {
+			span = common.merge_spans(src.value.span, ast.span(over.start)),
+			name = src.value,
+			unit = &counter_unit,
+			expr = over.start,
+		}
+		counter := _define_local_var(ts, &counter_ast, func, &control_scope, outer_scope)
+
+		end_unit := ast.Inferred_Unit {
+			span = common.collapse_span_to_end(ast.span(over.end)),
+		}
+		end_ast := ast.Local_Variable {
+			span = ast.span(over.end),
+			name = {id = "<end>", span = common.collapse_span(ast.span(over.end))},
+			unit = &end_unit,
+			expr = over.end,
+		}
+		end := _define_local_var(ts, &end_ast, func, &control_scope, outer_scope)
+
+		if counter == nil || end == nil {
+			// variable definitions should have already emitted diagnostics on the failure path
+			return nil
+		}
+
+		if !types_equal(counter.type, end.type) {
+			diag := diagnostics.emit(
+				.Invalid_Loop_Range,
+				over.span,
+				"loop range start and end types do not match",
+			)
+			diagnostics.note(
+				diag,
+				"the start has type %s and the end has type %s",
+				counter.type,
+				end.type,
+			)
+			return nil
+		}
+
+		primitive_type, is_primitive := underlying_type(counter.type).(hir.Primitive_Type)
+		if !is_primitive ||
+		   primitive_type not_in
+			   (bit_set[hir.Primitive_Type] {
+						   .Int,
+						   .Int128,
+						   .Int64,
+						   .Int32,
+						   .Int16,
+						   .Int8,
+						   .UInt128,
+						   .UInt64,
+						   .UInt32,
+						   .UInt16,
+						   .UInt8,
+						   .Rune,
+						   .Byte,
+					   }) {
+			diag := diagnostics.emit(
+				.Invalid_Loop_Range,
+				ast.span(over.start),
+				"only integer types, bytes, runes, or distinct types backed by them are valid for loop ranges",
+			)
+			diagnostics.note(diag, "the type of the range values is %s", counter.type)
+			return nil
+		}
+
+		if !_units_equal(counter.unit, end.unit) {
+			if _unit_is_flexible(counter.unit) {
+				counter.unit = end.unit
+			} else if _unit_is_flexible(end.unit) {
+				end.unit = counter.unit
+			} else {
+				diag := diagnostics.emit(
+					.Invalid_Loop_Range,
+					over.span,
+					"loop range start and end units do not match",
+				)
+				diagnostics.note(
+					diag,
+					"the start has unit '%s' and the end has unit '%s'",
+					counter.unit,
+					end.unit,
+				)
+				return nil
+			}
+		}
+
+		append(&init, counter, end)
+
+		counter_var := new(hir.Var_Expr, ts.output.allocator)
+		counter_var^ = {
+			references = counter,
+			span       = counter.span,
+			type       = counter.type,
+			unit       = counter.unit,
+		}
+		end_var := new(hir.Var_Expr, ts.output.allocator)
+		end_var^ = {
+			references = end,
+			span       = end.span,
+			type       = end.type,
+			unit       = end.unit,
+		}
+
+		cmp := new(hir.Binop_Expr, ts.output.allocator)
+		cmp^ = {
+			op   = .Less_Equal if over.inclusive else .Less,
+			span = common.merge_spans(src.value.span, ast.span(over.end)),
+			lhs  = counter_var,
+			rhs  = end_var,
+			type = hir.Primitive_Type.Boolean,
+			unit = hir.Indeterminate_Unit.No_Unit,
+		}
+		condition = cmp
+
+		one := new(hir.Const_Expr, ts.output.allocator)
+		one^ = {
+			span  = common.collapse_span_to_end(ast.span(over.end)),
+			value = _materialize_primitive_number(
+				primitive_type,
+				exact.RAT_ONE,
+			) or_else unreachable(),
+			type  = counter.type,
+			unit  = counter.unit,
+		}
+
+		increment := new(hir.Binop_Expr, ts.output.allocator)
+		increment^ = {
+			op   = .Less_Equal if over.inclusive else .Less,
+			span = src.value.span,
+			lhs  = counter_var,
+			rhs  = one,
+			type = counter.type,
+			unit = counter.unit,
+		}
+		iteration := new(hir.Assign_Statement, ts.output.allocator)
+		iteration^ = {
+			span = src.value.span,
+			dest = counter_var,
+			expr = increment,
+		}
+		append(&post_steps, iteration)
+	}
+
+	// TODO: the control scope should be treated as immutable from the body
+	body := build_block(ts, src.body, func, &control_scope)
+
+	loop := new(hir.Loop, ts.output.allocator)
+	loop^ = {
+		span       = src.span,
+		label      = src.label,
+		init       = init[:],
+		pre_steps  = pre_steps[:],
+		post_steps = post_steps[:],
+		condition  = condition,
+		cond_pos   = .Before,
 		body       = body,
 	}
 	return loop

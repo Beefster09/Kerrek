@@ -58,12 +58,16 @@ loop key, value in some_map {
 }
 ```
 
+`..<` and `..=` ranges support integer, rune, and byte values. Both the start and end must be the same type.
+
+Even though Rune and Byte do not normally support addition, they are perfectly valid to iterate with a range loop.
+
 ## Step-Before Loops
 
 ```kerrek
 loop
-    step let item = next_item(&iterator)
-    while item
+    step let item = next_item(&iterator),
+    while item,
 {
     \\ the "while (item = next())" loop, but without making assignment an expression
     \\ the step clause runs before the first while clause, and on each iteration
@@ -75,9 +79,9 @@ loop
 
 ```kerrek
 loop
-    let i = 1
-    while i < 256
-    step i *= 2
+    let i = 1,
+    while i < 256,
+    step i *= 2,
 {
     \\ the "3-clause for" loop
 }

@@ -37,3 +37,12 @@ Constants *may* be omit their type, meaning their value will implicitly flex int
 const PI = 3.141592653589793238;
 const FLASK = "You can't get ye flask";
 ```
+
+# "Weird" Identifiers
+
+Constants, variables, functions, and anything else with a name can be given names that overlap with keywords by escaping the identifier with backticks. This additionally allows a variety of other characters in identifiers, such as emojis. Anything other than space characters, punctuation, control characters, enclosing marks, or ascii characters normally allowed in identifiers are valid within "weird" identifiers.
+
+```kerrek
+let `const` = "var";
+let `😃` = 123;
+```

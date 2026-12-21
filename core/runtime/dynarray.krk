@@ -7,18 +7,20 @@ struct RawDynamicArray {
 	capacity: UInt64;
 }
 
-func raw_dynarr_reserve(arr: ^RawDynamicArray, cap: UInt64, elem_size: UInt64) {
-	if cap > arr.capacity {
+const INITIAL_DYNARRAY_CAP = 8;
+
+func raw_dynarr_reserve(arr: ^RawDynamicArray, new_capacity: UInt64, elem_size: UInt64) {
+	if new_capacity > arr.capacity {
 		if arr.data == nil {
-			arr.data = clib.calloc(cap, elem_size);
+			arr.data = clib.calloc(new_capacity, elem_size);
 		}
 		else {
 			let old_cap = arr.capacity;
-			arr.data = clib.realloc(arr.data, cap * elem_size);
+			arr.data = clib.realloc(arr.data, new_capacity * elem_size);
 			_ = clib.memset(
 				unsafe.ptr_add(arr.data, old_cap * elem_size),
 				0,
-				(cap - old_cap) * elem_size,
+				(new_capacity - old_cap) * elem_size,
 			);
 		}
 	}
@@ -26,7 +28,7 @@ func raw_dynarr_reserve(arr: ^RawDynamicArray, cap: UInt64, elem_size: UInt64) {
 
 func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UInt64) {
 	if arr.length + 1 > arr.capacity {
-		raw_dynarr_reserve(arr, arr.capacity * 2, elem_size);
+		raw_dynarr_reserve(arr, max(arr.capacity * 2, INITIAL_DYNARRAY_CAP), elem_size);
 	}
 
 	let dest = unsafe.ptr_add(arr.data, arr.length * elem_size);

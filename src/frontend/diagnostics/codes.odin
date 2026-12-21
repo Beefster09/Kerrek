@@ -198,6 +198,10 @@ Code :: enum {
 	Not_Dereferenceable,
 	// the requested cast is not valid
 	Invalid_Cast,
+	// a loop control variable is not valid for this kind of loop
+	Invalid_Loop_Control_Variable,
+	// a range loop is not valid
+	Invalid_Loop_Range,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -669,6 +673,16 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "the requested cast is not valid",
+	},
+	.Invalid_Loop_Control_Variable = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a loop control variable is not valid for this kind of loop",
+	},
+	.Invalid_Loop_Range = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a range loop is not valid",
 	},
 	// MISC
 	.Not_Implemented = {

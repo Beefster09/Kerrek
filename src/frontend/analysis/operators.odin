@@ -133,7 +133,7 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 		switch comptime_type.affinity {
 		case .Boolean:
 			return .Boolean
-		case .String, .Rune:
+		case .String, .Rune, .Byte:
 			return .Ordered
 		case .Integer, .Unsigned_Integer:
 			return .Integer
@@ -141,8 +141,6 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 			return .Rational
 		case .Binary_Float:
 			return .Bin_Float
-		case .Byte:
-			return .Opaque
 		case .Nil, .Any_Zero:
 			return .Opaque // maybe needs to be "unknown"?
 		}
@@ -154,9 +152,9 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 		case ^hir.Tagged_Type:
 			return _op_category_of(concrete.base)
 		case ^hir.Enum_Type:
-			return .Enum
+			return .Enum // FIXME: some enums support == and != as well
 		case ^hir.Struct_Type:
-			return .Empty
+			return .Empty // FIXME: this should depend on the category of each of its members
 		case ^hir.Fixed_Array_Type:
 			return _op_category_of(concrete.elem)
 		case hir.Fixed_Decimal:
@@ -165,7 +163,7 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 			switch concrete {
 			case .Boolean:
 				return .Boolean
-			case .String, .Rune:
+			case .String, .Rune, .Byte:
 				return .Ordered
 			case .Int,
 			     .Int128,
@@ -181,7 +179,7 @@ _op_category_of :: proc(typ: Comptime_Type) -> Operator_Compat_Category {
 				return .Integer
 			case .Real64, .Real32, .Real16:
 				return .Bin_Float
-			case .Byte, .TypeID, .AnyDecimal, .RawPtr:
+			case .TypeID, .AnyDecimal, .RawPtr:
 				return .Opaque
 			case .Any:
 				return .Empty
@@ -317,7 +315,6 @@ _eval_binop :: proc(
 			ast.expression_span(binop.lhs),
 			"this expression does not return a value",
 		)
-		return hir.Expression(poison(ts, binop.span))
 	}
 
 	if !rok {
@@ -326,6 +323,9 @@ _eval_binop :: proc(
 			ast.expression_span(binop.rhs),
 			"this expression does not return a value",
 		)
+	}
+
+	if !lok || !rok {
 		return hir.Expression(poison(ts, binop.span))
 	}
 

@@ -120,7 +120,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			if ctype == .String {
 				switch arg in node.args[0] {
 				case hir.Expression:
-					lower_as_runtime_call(
+					return lower_as_runtime_call(
 						fb,
 						"raw_string_index",
 						collection,
@@ -128,7 +128,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 					)
 
 				case ^hir.Index_Slice:
-					lower_as_runtime_call(
+					return lower_as_runtime_call(
 						fb,
 						"raw_string_slice",
 						collection,

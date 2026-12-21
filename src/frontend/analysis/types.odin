@@ -908,6 +908,11 @@ is_condition :: proc(type: hir.Type) -> bool {
 	return false
 }
 
+type_supports_binop :: proc(type: Comptime_Type, op: common.Binary_Op) -> bool {
+	op_compat := OP_CATEGORY_DEFS[_op_category_of(type)]
+	return op in op_compat.supported_binops
+}
+
 fmt_comptime_type :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 	assert(arg.id == Comptime_Type)
 	switch verb {

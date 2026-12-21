@@ -119,9 +119,9 @@ _eval_intrinsic_call :: proc(
 		return hir.Expression(ternary)
 
 	case .Min:
-		_eval_minmax(ts, "min", .Less, arg_exprs, callish.span)
+		return _eval_minmax(ts, "min", .Less, arg_exprs, callish.span)
 	case .Max:
-		_eval_minmax(ts, "max", .Greater, arg_exprs, callish.span)
+		return _eval_minmax(ts, "max", .Greater, arg_exprs, callish.span)
 
 	case .Len:
 		if !_check_arity("len", callish.span, arg_exprs, 1) {
@@ -134,6 +134,8 @@ _eval_intrinsic_call :: proc(
 		if !_check_arity("cap", callish.span, arg_exprs, 1) {
 			return hir.Expression(poison(ts, callish.span))
 		}
+
+		return _eval_cap(ts, arg_exprs[0].value, arg_exprs[0].span, callish.span)
 
 	case .Shape:
 		if !_check_arity("shape", callish.span, arg_exprs, 1) {
@@ -323,7 +325,7 @@ _eval_minmax :: proc(
 			real_lhs, l_ok := materialize_expression(ts, lhs, prev_args_span, result_type)
 			real_rhs, r_ok := materialize_expression(ts, rhs, arg.span, result_type)
 
-			assert(!l_ok || !r_ok)
+			assert(l_ok && r_ok)
 
 			real_lhs_type, real_lhs_unit, l_ok2 := hir.type_and_unit(real_lhs)
 			real_rhs_type, real_rhs_unit, r_ok2 := hir.type_and_unit(real_rhs)
@@ -460,4 +462,38 @@ _eval_len :: proc(
 	case:
 		return _generic_len_error(ts, arg_span, full_span)
 	}
+}
+
+
+_eval_cap :: proc(
+	ts: ^Translation_State,
+	raw_arg: Eval_Result,
+	arg_span, full_span: common.Span,
+) -> hir.Expression {
+	arg, arg_is_expr := raw_arg.(hir.Expression)
+	arg_type, arg_unit, arg_has_type := hir.type_and_unit(arg)
+
+	_, is_dynarray := arg_type.(^hir.Dynamic_Array_Type)
+
+	if !arg_is_expr || !arg_has_type || !is_dynarray {
+		diag := diagnostics.emit(
+			.Argument_Type_Mismatch,
+			arg_span,
+			"cap() can only be called on a dynamic array",
+		)
+		if arg_has_type {
+			diagnostics.note(diag, "the type of this expression is %s", arg_type)
+		}
+		return poison(ts, full_span)
+	}
+
+	field_of := new(hir.Field_Access_Expr, ts.output.allocator)
+	field_of^ = {
+		span = full_span,
+		base = arg,
+		field = common.Name{span = common.collapse_span_to_end(arg_span), id = "capacity"},
+		type = hir.Primitive_Type.Int,
+		unit = hir.Indeterminate_Unit.No_Unit,
+	}
+	return field_of
 }

@@ -35,12 +35,6 @@ Flexible_Unit :: struct {
 	span: Span,
 }
 
-Indeterminate_Unit :: enum {
-	Inferred, // omitted; unit is inferred based on context
-	No_Unit, // explicit nil unit; prevents participation in expressions with units
-	Flexible, // explicit _ unit; always matches the desired unit in expressions
-}
-
 Unit_Decl :: struct {
 	span:        Span,
 	name:        Name,
