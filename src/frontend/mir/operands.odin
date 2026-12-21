@@ -81,9 +81,7 @@ Parameter :: struct {
 	index: Parameter_Index,
 }
 
-i256 :: common.i256
 Constant :: union {
-	i256,
 	i128,
 	i64,
 	i32,

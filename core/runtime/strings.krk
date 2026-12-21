@@ -1,5 +1,13 @@
 import core::bootstrap/clib;
 import core::unsafe;
+\\ import core::bits;
+
+
+\\ const STRING_BORROWED = bits.lshift(0, 62);
+\\ const STRING_OWNED    = bits.lshift(1, 62);
+\\ const STRING_SHARED   = bits.lshift(2, 62);
+\\ const STRING_STATIC   = bits.lshift(3, 62);
+\\ const STRING_MASK     = bits.mask(0, 62);
 
 struct RawString {
 	data: unsafe.Pointer(Byte);

@@ -101,8 +101,8 @@ lower_type :: proc(ctx: ^Translation_Context, type: hir.Type) -> mir.Type {
 			return mir.Primitive_Type.Int64
 		case type.magnitude < common.INT128_DECIMAL_MAX_MAGNITUDE:
 			return mir.Primitive_Type.Int128
-		case type.magnitude < common.INT256_DECIMAL_MAX_MAGNITUDE:
-			return mir.Primitive_Type.Int256
+		case:
+			fmt.panicf("this value is too big. magnitude = %f", type.magnitude)
 		}
 
 	case ^hir.Struct_Type:

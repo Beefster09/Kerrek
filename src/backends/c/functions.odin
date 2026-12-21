@@ -2,7 +2,6 @@ package c_backend
 
 import "core:fmt"
 import "core:io"
-import "core:reflect"
 import "core:strings"
 
 import "../../common"
@@ -102,13 +101,12 @@ _translate_instruction :: proc(b: ^Backend, func: ^mir.Function, instruction: mi
 		_declare(b.w, op.type, "")
 		io.write_string(b.w, ")")
 		_write_operand(b.w, op.value)
-	case mir.Alloc:
-	case mir.Free:
-	case mir.New_RC:
-	case mir.Inc_RC:
-	case mir.Dec_RC:
-	case mir.Derive_Weak:
 	case mir.Get_Addr:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = &(")
+		_write_operand(b.w, op.of)
+		io.write_string(b.w, ")")
 	case mir.Add:
 		assert(op.dest != nil)
 		_write_writable(b.w, op.dest)
@@ -299,15 +297,6 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 	switch v in value {
 	case mir.Constant:
 		switch x in v {
-		case mir.i256:
-			fmt.wprintf(
-				w,
-				"(((KInt256)%dULL) << 192 | ((KInt256)%dULL) << 128 | ((KInt256)%dULL) << 64 | %dULL)",
-				x[3],
-				x[2],
-				x[1],
-				x[0],
-			)
 		case i128:
 			lohi := transmute([2]u64)x
 			fmt.wprintf(w, "(((KInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
@@ -363,7 +352,17 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 		case bool:
 			io.write_string(w, "true" if x else "false")
 		case string:
-			panic("TODO: strings")
+			io.write_string(w, "KSTR(\"")
+			for i in 0 ..< len(x) {
+				c := x[i]
+				switch c {
+				case 0 ..< ' ', '\'', '"', 0x7f ..= 0xff:
+					fmt.wprintf(w, "\\x%x", c)
+				case:
+					io.write_byte(w, c)
+				}
+			}
+			io.write_string(w, "\")")
 		case nil:
 			io.write_string(w, "NULL")
 		}

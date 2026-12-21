@@ -101,36 +101,20 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 		io.write_string(w, "clear ")
 		dump_writable(w, instruction.dest)
 	case Convert:
-		io.write_string(w, "conv ")
+		io.write_string(w, "conv")
+		switch instruction.style {
+		case .Semantic:
+			io.write_string(w, " ")
+		case .Transmute:
+			io.write_string(w, ".xm ")
+		case:
+			unreachable()
+		}
 		dump_writable(w, instruction.dest)
 		io.write_string(w, ", ")
 		dump_operand(w, instruction.value)
 		io.write_string(w, ", ")
 		dump_type(w, instruction.type)
-	case Alloc:
-		io.write_string(w, "alloc ")
-		dump_writable(w, instruction.ptr)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.size)
-	case Free:
-		io.write_string(w, "free ")
-		dump_writable(w, instruction.ptr)
-	case New_RC:
-		io.write_string(w, "newrc ")
-		dump_writable(w, instruction.ptr)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.size)
-	case Inc_RC:
-		io.write_string(w, "incrc ")
-		dump_writable(w, instruction.ptr)
-	case Dec_RC:
-		io.write_string(w, "decrc ")
-		dump_writable(w, instruction.ptr)
-	case Derive_Weak:
-		io.write_string(w, "drvwk ")
-		dump_writable(w, instruction.dest)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.ptr)
 	case Get_Addr:
 		io.write_string(w, "addr ")
 		dump_writable(w, instruction.dest)
@@ -281,10 +265,6 @@ dump_primitive_operand :: proc(w: io.Writer, operand: Primitive_Operand) {
 
 dump_constant :: proc(w: io.Writer, constant: Constant) {
 	switch constant in constant {
-	case i256:
-		io.write_string(w, "i256(")
-		common.write_i256(w, constant)
-		io.write_string(w, ")")
 	case i128:
 		io.write_string(w, "i128(")
 		io.write_i128(w, constant)

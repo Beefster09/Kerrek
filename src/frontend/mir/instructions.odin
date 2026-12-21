@@ -6,12 +6,6 @@ Instruction :: union {
 	Set,
 	Clear,
 	Convert,
-	Alloc,
-	Free,
-	New_RC,
-	Inc_RC,
-	Dec_RC,
-	Derive_Weak,
 	Get_Addr,
 	Add,
 	Sub,
@@ -39,30 +33,10 @@ Convert :: struct {
 	dest:  Writable,
 	value: Operand,
 	type:  Type,
-}
-
-Alloc :: struct {
-	ptr:  Writable,
-	size: Operand,
-}
-Free :: struct {
-	ptr: Writable,
-}
-
-New_RC :: struct {
-	ptr:  Writable,
-	size: Operand,
-}
-Inc_RC :: struct {
-	ptr: Writable,
-}
-Dec_RC :: struct {
-	ptr: Writable,
-}
-
-Derive_Weak :: struct {
-	dest: Writable,
-	ptr:  Operand,
+	style: enum {
+		Semantic,
+		Transmute,
+	},
 }
 
 Get_Addr :: struct {

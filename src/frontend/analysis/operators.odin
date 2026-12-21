@@ -821,11 +821,11 @@ _try_decimal_binop :: proc(
 			result_digits = max(1, int(math.ceil(magnitude)))
 		}
 
-		if magnitude >= common.INT256_DECIMAL_MAX_MAGNITUDE {
+		if magnitude >= common.INT128_DECIMAL_MAX_MAGNITUDE {
 			diag := diagnostics.emit(
 				.Binop_Not_Defined,
 				binop.span,
-				"this value can't be proven to fit within the 256 bit signed integer range",
+				"this value can't be proven to fit within the 128-bit signed integer range",
 			)
 			diagnostics.note(
 				diag,

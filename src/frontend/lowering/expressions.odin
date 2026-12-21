@@ -96,7 +96,15 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		type, _, ok := hir.type_and_unit(node.expr)
 		assert(ok)
 		dest, out := _new_tmp(fb, type)
-		_append_ops(fb, mir.Convert{dest, expr, lower_type(fb.ctx, node.to)})
+		_append_ops(
+			fb,
+			mir.Convert {
+				dest = dest,
+				value = expr,
+				type = lower_type(fb.ctx, node.to),
+				style = .Transmute if node.kind == .Transmute else .Semantic,
+			},
+		)
 		return out
 
 	case ^hir.Dereference_Expr:
@@ -322,11 +330,11 @@ _one :: proc(fb: ^Func_Builder, t: hir.Type) -> mir.Operand {
 _lower_constant :: proc(fb: ^Func_Builder, constant: ^hir.Const_Expr) -> mir.Operand {
 	switch value in constant.value {
 	case exact.Decimal:
-		as_int, ok := common.exact_int_to_i256(value.significand)
+		as_int, ok := exact.to_int({value.significand, i128(1)}, i128)
 		assert(ok)
 		if dec_type, is_dec := constant.type.(hir.Fixed_Decimal); is_dec {
 			mag := dec_type.magnitude
-			if mag == 0 && as_int != {0, 0, 0, 0} {
+			if mag == 0 {
 				log.warnf(
 					"encountered a decimal constant without its magnitude set (at %s)",
 					constant.span,
@@ -334,9 +342,11 @@ _lower_constant :: proc(fb: ^Func_Builder, constant: ^hir.Const_Expr) -> mir.Ope
 				mag = f32(dec_type.digits)
 			}
 			if mag < common.INT64_DECIMAL_MAX_MAGNITUDE {
-				return mir.Constant(i64(as_int[0]))
+				return mir.Constant(i64(as_int))
 			} else if mag < common.INT128_DECIMAL_MAX_MAGNITUDE {
-				return mir.Constant((transmute([2]i128)as_int)[0])
+				return mir.Constant(i128(as_int))
+			} else {
+				fmt.panicf("decimal constant is too big: magnitude = %f", mag)
 			}
 		}
 		return mir.Constant(as_int)
@@ -451,20 +461,7 @@ _materialize_number :: proc(fb: ^Func_Builder, value: exact.Rat, type: hir.Type)
 				return integer
 			}
 		case ^big.Int:
-			bits, err := big.int_log(integer, 2, context.temp_allocator)
-			assert(err == nil && bits <= 255)
-			result: [4]big.DIGIT
-			copy(result[:], integer.digit[:])
-			if integer.sign == .Negative {
-				overflow_one := true
-				#unroll for i in 0 ..< 4 {
-					result[i] = ~result[i]
-					if overflow_one {
-						result[i], overflow_one = intrinsics.overflow_add(result[i], 1)
-					}
-				}
-			}
-			return transmute(mir.i256)result
+			panic("the value shouldn't be this big")
 		}
 		unreachable()
 	}
@@ -522,10 +519,6 @@ _power_of_ten :: proc(#any_int exp: int, type: mir.Primitive_Type) -> mir.Consta
 	assert(exp >= 0)
 	po10 := exact.pow(exact.Int(10), uint(exp), context.temp_allocator)
 	#partial switch type {
-	case .Int256:
-		x, ok := common.exact_int_to_i256(po10)
-		assert(ok)
-		return x
 	case .Int128:
 		return _exact_int_get(po10, i128)
 	case .Int64:
