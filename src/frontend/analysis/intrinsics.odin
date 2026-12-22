@@ -12,6 +12,7 @@ import "../ast"
 import "../diagnostics"
 import "../hir"
 import "../resolver"
+import "../units"
 
 _eval_intrinsic_call :: proc(
 	ts: ^Translation_State,
@@ -653,15 +654,36 @@ _eval_bitwise_binop :: proc(
 	rhs := args[1].value
 	rhs_type, rhs_unit, rhs_has_type := _type_and_unit(rhs)
 
+	coerced_type, coerce_ok := coerce_flex_only(lhs_type, rhs_type, {affinity = .Unsigned_Integer})
+
+	_, lhs_has_concrete_unit := lhs_unit.(units.Compound_Unit)
+	_, rhs_has_concrete_unit := rhs_unit.(units.Compound_Unit)
+
+	if lhs_has_concrete_unit || rhs_has_concrete_unit {
+		diag := diagnostics.emit(
+			.Invalid_Unit_Operation,
+			full_span,
+			"bitwise operations do not support values with units",
+		)
+		if lhs_has_concrete_unit {
+			diagnostics.note(diag, "the left unit is %s", lhs_unit)
+		}
+		if rhs_has_concrete_unit {
+			diagnostics.note(diag, "the right unit is %s", rhs_unit)
+		}
+		return hir.Expression(poison(ts, full_span))
+	}
+
 	#partial switch op {
 	case .Bitwise_And, .Bitwise_Or, .Bitwise_Xor:
-		if !types_equal(lhs_type, rhs_type) {
-			diagnostics.emit(
+		if !coerce_ok {
+			diag := diagnostics.emit(
 				.Argument_Type_Mismatch,
 				full_span,
 				"%s requires both operands to be the same type",
 				common.BINARY_OP_STRINGS[op],
 			)
+			diagnostics.note(diag, "got types %s and %s", lhs_type, rhs_type)
 			return hir.Expression(poison(ts, full_span))
 		}
 
@@ -705,7 +727,7 @@ _eval_bitwise_binop :: proc(
 	return _finish_eval_binop(
 		ts,
 		op,
-		type = lhs_type,
+		type = coerced_type,
 		unit = hir.Indeterminate_Unit.No_Unit,
 		lhs = lhs,
 		rhs = rhs,

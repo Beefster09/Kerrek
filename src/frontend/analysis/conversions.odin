@@ -14,7 +14,7 @@ coerce :: proc(ltype, rtype: Comptime_Type, type_hint: hir.Type = nil) -> (Compt
 		return type_hint, true
 	}
 
-	// TODO: Merge flexible decimal digits and scales before affinity equality.
+	// FIXME: Merge flexible decimal digits and scales before affinity equality.
 	if types_equal(ltype, rtype) {
 		return ltype, true
 	}
@@ -44,6 +44,34 @@ coerce :: proc(ltype, rtype: Comptime_Type, type_hint: hir.Type = nil) -> (Compt
 	}
 
 	if _type_implicitly_converts(rtype, ltype) {
+		return rtype, true
+	}
+
+	return nil, false
+}
+
+coerce_flex_only :: proc(
+	ltype, rtype: Comptime_Type,
+	preferred_flex: Flexible_Type,
+) -> (
+	Comptime_Type,
+	bool,
+) {
+	lflex, l_is_flex := ltype.(Flexible_Type)
+	rflex, r_is_flex := rtype.(Flexible_Type)
+
+	if l_is_flex &&
+	   r_is_flex &&
+	   _flex_converts_to(lflex, preferred_flex) &&
+	   _flex_converts_to(rflex, preferred_flex) {
+		return preferred_flex, true
+	}
+
+
+	if r_is_flex && _flex_converts_to(rflex, ltype) {
+		return ltype, true
+	}
+	if l_is_flex && _flex_converts_to(lflex, rtype) {
 		return rtype, true
 	}
 
@@ -153,9 +181,10 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 		switch dest.affinity {
 		case .Nil, .Any_Zero:
 			unreachable()
-		case .Integer:
+		case .Integer, .Unsigned_Integer:
+			// this is a bit loosey-goosey, but value checks *should* manage this for the most part
 			#partial switch flex.affinity {
-			case .Unsigned_Integer, .Any_Zero:
+			case .Integer, .Unsigned_Integer, .Any_Zero:
 				return true
 			}
 		case .Decimal, .Binary_Float:
@@ -177,7 +206,7 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 			case .Unsigned_Integer, .Integer, .Rune:
 				return true
 			}
-		case .Unsigned_Integer, .Boolean, .String, .Rune:
+		case .Boolean, .String, .Rune:
 		}
 
 	case hir.Type:

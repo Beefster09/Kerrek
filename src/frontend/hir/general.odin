@@ -4,7 +4,6 @@ import "base:runtime"
 import "core:mem"
 
 import "../../common"
-import "../units"
 
 
 Span :: common.Span
@@ -93,21 +92,6 @@ Global_Variable :: struct {
 	unit:        Realized_Unit,
 	expr:        Expression,
 	annotations: []^Annotation,
-}
-
-Base_Unit :: struct {
-	using _:     _Symbol_Header,
-	annotations: []^Annotation,
-}
-
-Realized_Unit :: union {
-	units.Compound_Unit,
-	Indeterminate_Unit,
-}
-
-Indeterminate_Unit :: enum {
-	Flexible,
-	No_Unit,
 }
 
 Fact :: struct {

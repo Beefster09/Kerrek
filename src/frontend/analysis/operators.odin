@@ -370,6 +370,7 @@ _eval_binop :: proc(
 		return hir.Expression(poison(ts, binop.span))
 	}
 
+	// constant string concatenation
 	if binop.op == .Add {
 		if l, r, ok := util.extract_pair(lhs, rhs, Comptime_Value); ok {
 			if lstr, rstr, str_ok := util.extract_pair(l.value, r.value, string); str_ok {
@@ -400,8 +401,8 @@ _eval_binop :: proc(
 	res_unit, u_lhs, u_rhs, unit_ok := _eval_binop_unit(
 		ts,
 		binop.op,
-		{ast.expression_span(binop.lhs), lhs, ltype, lunit},
-		{ast.expression_span(binop.rhs), rhs, rtype, runit},
+		{ast.span(binop.lhs), lhs, ltype, lunit},
+		{ast.span(binop.rhs), rhs, rtype, runit},
 		binop.span,
 	)
 	if !unit_ok {
@@ -431,10 +432,12 @@ _finish_eval_binop :: proc(
 ) -> Eval_Result {
 	if l, r, ok := util.extract_pair(lhs, rhs, Comptime_Value); ok {
 		result_type := type
+		result_unit := unit
 		if op in common.COMPARISON_BINOPS {
 			result_type = resolver.Flexible_Type {
 				affinity = .Boolean,
 			}
+			result_unit = hir.Indeterminate_Unit.No_Unit
 		} else if _, _, both_flex := util.extract_pair(l.type, r.type, resolver.Flexible_Type);
 		   both_flex {
 			if op == .True_Divide {
@@ -448,11 +451,28 @@ _finish_eval_binop :: proc(
 			}
 		}
 
-		return Comptime_Value {
-			value = _comptime_binop(op, l.value, r.value, ts.output.allocator, type),
-			type = result_type,
-			unit = unit if op in common.ARITHMETIC_BINOPS else hir.Indeterminate_Unit.No_Unit,
+		result := _comptime_binop(op, l.value, r.value, ts.output.allocator, result_type)
+
+		// TODO: extend/replace this with proper range checking for ALL concrete types
+		// though perhaps it is fine that it isn't checked until materialization
+		if res_number, ok := result.(exact.Rat);
+		   ok && exact.is_negative(res_number) && !is_signed(result_type) {
+			if res_flex, is_flex := result_type.(Flexible_Type);
+			   is_flex && res_flex.affinity == .Unsigned_Integer {
+				result_type = Flexible_Type {
+					affinity = .Integer,
+				}
+			} else {
+				diagnostics.emit(
+					.TBD,
+					full_span,
+					"the type of this expression is %s, but its value is negative",
+					result_type,
+				)
+			}
 		}
+
+		return Comptime_Value{value = result, type = result_type, unit = result_unit}
 	}
 
 	real_lhs, l_ok := materialize_expression(ts, lhs, left_span, type)
@@ -501,7 +521,7 @@ _finish_eval_binop :: proc(
 		op   = op,
 		lhs  = real_lhs,
 		rhs  = real_rhs,
-		type = inferred_type if op in common.ARITHMETIC_BINOPS else .Boolean,
+		type = inferred_type if op not_in common.COMPARISON_BINOPS else .Boolean,
 		unit = unit,
 	}
 	return hir.Expression(result)
