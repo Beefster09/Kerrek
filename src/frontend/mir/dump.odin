@@ -183,6 +183,25 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 		dump_writable(w, instruction.dest)
 		io.write_string(w, ", ")
 		dump_operand(w, instruction.value)
+	case Bitwise_Complement:
+		io.write_string(w, "bnot ")
+		dump_writable(w, instruction.dest)
+		io.write_string(w, ", ")
+		dump_operand(w, instruction.value)
+	case Bitwise_And:
+		_dump_bitwise_binary(w, "band", instruction.dest, instruction.lhs, instruction.rhs)
+	case Bitwise_Or:
+		_dump_bitwise_binary(w, "bor", instruction.dest, instruction.lhs, instruction.rhs)
+	case Bitwise_Xor:
+		_dump_bitwise_binary(w, "bxor", instruction.dest, instruction.lhs, instruction.rhs)
+	case Shift_Left:
+		_dump_bitwise_binary(w, "shl", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
+	case Shift_Right:
+		_dump_bitwise_binary(w, "shr", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
+	case Rotate_Left:
+		_dump_bitwise_binary(w, "rotl", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
+	case Rotate_Right:
+		_dump_bitwise_binary(w, "rotr", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
 	case Truncate:
 		io.write_string(w, "trunc ")
 		dump_writable(w, instruction.dest)
@@ -214,6 +233,26 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 	case Debug_Marker:
 		fmt.wprintf(w, "; dbg %s", instruction.span)
 	}
+}
+
+_dump_bitwise_binary :: proc(
+	w: io.Writer,
+	name: string,
+	dest: Writable,
+	lhs, rhs: Operand,
+	type: Maybe(Primitive_Type) = nil,
+) {
+	io.write_string(w, name)
+	if t, ok := type.?; ok {
+		io.write_string(w, ".")
+		io.write_string(w, PRIMITIVE_TYPE_NAMES[t])
+	}
+	io.write_string(w, " ")
+	dump_writable(w, dest)
+	io.write_string(w, ", ")
+	dump_operand(w, lhs)
+	io.write_string(w, ", ")
+	dump_operand(w, rhs)
 }
 
 dump_operand :: proc(w: io.Writer, operand: Operand) {

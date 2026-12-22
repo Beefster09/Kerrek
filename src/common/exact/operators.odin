@@ -146,6 +146,9 @@ _Int_Op :: enum {
 	Div,
 	Rem,
 	Gcd,
+	Bit_And,
+	Bit_Or,
+	Bit_Xor,
 }
 
 _int_big_op :: proc(a, b: Int, op: _Int_Op, allocator := bigint_allocator) -> Int {
@@ -180,6 +183,12 @@ _int_big_op :: proc(a, b: Int, op: _Int_Op, allocator := bigint_allocator) -> In
 		err = big.divmod(nil, result, a_big, b_big, context.temp_allocator)
 	case .Gcd:
 		err = big.gcd(result, a_big, b_big, context.temp_allocator)
+	case .Bit_And:
+		err = big.bit_and(result, a_big, b_big, context.temp_allocator)
+	case .Bit_Or:
+		err = big.bit_or(result, a_big, b_big, context.temp_allocator)
+	case .Bit_Xor:
+		err = big.bit_xor(result, a_big, b_big, context.temp_allocator)
 	}
 	assert(err == nil)
 
@@ -366,6 +375,42 @@ int_decimal_digit_count :: proc(i: Int) -> int {
 	unreachable()
 }
 
+int_bit_and :: proc(a, b: Int, allocator := bigint_allocator) -> Int {
+	aa, a_inline := a.(i128)
+	bb, b_inline := b.(i128)
+	if intrinsics.likely(a_inline && b_inline) {
+		if aa == I128_MIN && bb == -1 {
+			return 0
+		}
+		return aa & bb
+	}
+	return _int_big_op(a, b, .Bit_And, allocator)
+}
+
+int_bit_or :: proc(a, b: Int, allocator := bigint_allocator) -> Int {
+	aa, a_inline := a.(i128)
+	bb, b_inline := b.(i128)
+	if intrinsics.likely(a_inline && b_inline) {
+		if aa == I128_MIN && bb == -1 {
+			return 0
+		}
+		return aa | bb
+	}
+	return _int_big_op(a, b, .Bit_And, allocator)
+}
+
+int_bit_xor :: proc(a, b: Int, allocator := bigint_allocator) -> Int {
+	aa, a_inline := a.(i128)
+	bb, b_inline := b.(i128)
+	if intrinsics.likely(a_inline && b_inline) {
+		if aa == I128_MIN && bb == -1 {
+			return 0
+		}
+		return aa ~ bb
+	}
+	return _int_big_op(a, b, .Bit_And, allocator)
+}
+
 int_shl :: proc(i: Int, shift: uint, allocator := bigint_allocator) -> Int {
 	if inline, ok := i.(i128); ok && int_bit_length(inline) + int(shift) < 127 {
 		return inline << shift
@@ -382,6 +427,31 @@ int_shl :: proc(i: Int, shift: uint, allocator := bigint_allocator) -> Int {
 	result := new(big.Int, allocator)
 	err := big.shl(result, base, int(shift), allocator)
 	assert(err == nil)
+	if inline, ok := _demote(result); ok {
+		return inline
+	}
+	return result
+}
+
+int_shr :: proc(i: Int, shift: uint, allocator := bigint_allocator) -> Int {
+	if inline, ok := i.(i128); ok && int_bit_length(inline) + int(shift) < 127 {
+		return inline << shift
+	}
+
+	base: ^big.Int
+	switch ii in i {
+	case i128:
+		base = _promote(ii, context.temp_allocator)
+	case ^big.Int:
+		base = ii
+	}
+
+	result := new(big.Int, allocator)
+	err := big.shr(result, base, int(shift), allocator)
+	assert(err == nil)
+	if inline, ok := _demote(result); ok {
+		return inline
+	}
 	return result
 }
 

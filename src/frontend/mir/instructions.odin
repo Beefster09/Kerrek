@@ -14,6 +14,14 @@ Instruction :: union {
 	Rem,
 	Negate,
 	Logical_Not,
+	Bitwise_Complement,
+	Bitwise_And,
+	Bitwise_Or,
+	Bitwise_Xor,
+	Shift_Left,
+	Shift_Right,
+	Rotate_Left,
+	Rotate_Right,
 	Truncate,
 	Call,
 	Indirect_Call,
@@ -96,6 +104,51 @@ Negate :: struct {
 Logical_Not :: struct {
 	dest:  Writable,
 	value: Operand,
+}
+
+Bitwise_Complement :: struct {
+	dest:  Writable,
+	value: Operand,
+}
+
+Bitwise_And :: struct {
+	dest: Writable,
+	lhs:  Operand,
+	rhs:  Operand,
+}
+Bitwise_Or :: struct {
+	dest: Writable,
+	lhs:  Operand,
+	rhs:  Operand,
+}
+Bitwise_Xor :: struct {
+	dest: Writable,
+	lhs:  Operand,
+	rhs:  Operand,
+}
+Shift_Left :: struct {
+	type: Primitive_Type,
+	dest: Writable,
+	lhs:  Operand,
+	rhs:  Operand,
+}
+Shift_Right :: struct {
+	type: Primitive_Type,
+	dest: Writable,
+	lhs:  Operand,
+	rhs:  Operand,
+}
+Rotate_Left :: struct {
+	type: Primitive_Type,
+	dest: Writable,
+	lhs:  Operand,
+	rhs:  Operand,
+}
+Rotate_Right :: struct {
+	type: Primitive_Type,
+	dest: Writable,
+	lhs:  Operand,
+	rhs:  Operand,
 }
 
 Truncate :: struct {

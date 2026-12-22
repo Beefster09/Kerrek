@@ -260,8 +260,27 @@ _eval_binop_unit :: proc(
 	}
 
 	switch op {
-	case .And, .Or:
-		return hir.Indeterminate_Unit.No_Unit, lhs, rhs, true
+	case .And,
+	     .Or,
+	     .Bitwise_And,
+	     .Bitwise_Or,
+	     .Bitwise_Xor,
+	     .Bitwise_Shift_Left,
+	     .Bitwise_Rotate_Left,
+	     .Bitwise_Shift_Right,
+	     .Bitwise_Rotate_Right:
+		if (_is_no_unit(lunit) || _unit_is_flexible(lunit)) &&
+		   (_is_no_unit(runit) || _unit_is_flexible(runit)) {
+			return hir.Indeterminate_Unit.No_Unit, lhs, rhs, true
+		} else {
+			diagnostics.emit(
+				.Invalid_Unit_Operation,
+				full_span,
+				"operator %s requires that both sides are unitless",
+				common.BINARY_OP_STRINGS[op],
+			)
+			return
+		}
 
 	case .Equal, .Not_Equal, .Less, .Greater, .Less_Equal, .Greater_Equal, .Is, .Is_Not:
 		_, rmult, coerced := _coerce_units(lunit, runit)

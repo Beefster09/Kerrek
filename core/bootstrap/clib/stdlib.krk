@@ -16,4 +16,6 @@ foreign "C" {
 
 	func fwrite(buffer: unsafe.RawPtr, size: UInt64, count: UInt64, file: FileHandle) -> UInt64;
 	func fread(buffer: unsafe.RawPtr, size: UInt64, count: UInt64, file: FileHandle) -> UInt64;
+
+	func putchar(char: Rune) -> Rune;
 }

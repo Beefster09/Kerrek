@@ -4,6 +4,7 @@ package analysis
 import "base:runtime"
 import "core:fmt"
 import "core:math"
+import "core:math/big"
 import "core:reflect"
 import "core:strings"
 
@@ -241,7 +242,7 @@ _eval_unary :: proc(
 	switch expr in expr {
 	case Comptime_Value:
 		return Comptime_Value {
-			value = _comptime_unop(unary.op, expr.value, ts.output.allocator),
+			value = _comptime_unop(unary.op, expr.value, ts.output.allocator, type),
 			type = type,
 			unit = unit,
 		}
@@ -407,19 +408,40 @@ _eval_binop :: proc(
 		return hir.Expression(poison(ts, binop.span))
 	}
 
-	if l, r, ok := util.extract_pair(u_lhs, u_rhs, Comptime_Value); ok {
-		result_type := coerced_type
-		if binop.op not_in common.ARITHMETIC_BINOPS {
+	return _finish_eval_binop(
+		ts,
+		binop.op,
+		type = coerced_type,
+		unit = res_unit,
+		lhs = u_lhs,
+		rhs = u_rhs,
+		full_span = binop.span,
+		left_span = ast.span(binop.lhs),
+		right_span = ast.span(binop.rhs),
+	)
+}
+
+_finish_eval_binop :: proc(
+	ts: ^Translation_State,
+	op: common.Binary_Op,
+	type: Comptime_Type,
+	unit: hir.Realized_Unit,
+	lhs, rhs: Eval_Result,
+	full_span, left_span, right_span: common.Span,
+) -> Eval_Result {
+	if l, r, ok := util.extract_pair(lhs, rhs, Comptime_Value); ok {
+		result_type := type
+		if op in common.COMPARISON_BINOPS {
 			result_type = resolver.Flexible_Type {
 				affinity = .Boolean,
 			}
 		} else if _, _, both_flex := util.extract_pair(l.type, r.type, resolver.Flexible_Type);
 		   both_flex {
-			if binop.op == .True_Divide {
+			if op == .True_Divide {
 				result_type = resolver.Flexible_Type {
 					affinity = .Rational,
 				}
-			} else if binop.op == .Truncate_Divide {
+			} else if op == .Truncate_Divide {
 				result_type = resolver.Flexible_Type {
 					affinity = .Integer,
 				}
@@ -427,32 +449,32 @@ _eval_binop :: proc(
 		}
 
 		return Comptime_Value {
-			value = _comptime_binop(binop.op, l.value, r.value, ts.output.allocator),
+			value = _comptime_binop(op, l.value, r.value, ts.output.allocator, type),
 			type = result_type,
-			unit = res_unit if binop.op in common.ARITHMETIC_BINOPS else hir.Indeterminate_Unit.No_Unit,
+			unit = unit if op in common.ARITHMETIC_BINOPS else hir.Indeterminate_Unit.No_Unit,
 		}
 	}
 
-	real_lhs, l_ok := materialize_expression(ts, u_lhs, ast.span(binop.lhs), coerced_type)
-	real_rhs, r_ok := materialize_expression(ts, u_rhs, ast.span(binop.rhs), coerced_type)
+	real_lhs, l_ok := materialize_expression(ts, lhs, left_span, type)
+	real_rhs, r_ok := materialize_expression(ts, rhs, right_span, type)
 
 	if !l_ok || !r_ok {
-		return hir.Expression(poison(ts, binop.span))
+		return hir.Expression(poison(ts, full_span))
 	}
 
 	real_lhs_type, real_lhs_unit, l_ok2 := hir.type_and_unit(real_lhs)
 	real_rhs_type, real_rhs_unit, r_ok2 := hir.type_and_unit(real_rhs)
 	assert(l_ok2 && r_ok2)
 
-	inferred_type, inferred := infer_type(coerced_type, binop.span)
+	inferred_type, inferred := infer_type(type, full_span)
 	if !inferred {
-		return hir.Expression(poison(ts, binop.span))
+		return hir.Expression(poison(ts, full_span))
 	}
 
 	if !types_equal(real_lhs_type, inferred_type) {
 		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
 		cast_expr^ = {
-			span = ast.expression_span(binop.lhs),
+			span = left_span,
 			type = inferred_type,
 			to   = inferred_type,
 			unit = real_lhs_unit,
@@ -464,7 +486,7 @@ _eval_binop :: proc(
 	if !types_equal(real_rhs_type, inferred_type) {
 		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
 		cast_expr^ = {
-			span = ast.expression_span(binop.rhs),
+			span = right_span,
 			type = inferred_type,
 			to   = inferred_type,
 			unit = real_rhs_unit,
@@ -475,12 +497,12 @@ _eval_binop :: proc(
 
 	result := new(hir.Binop_Expr, ts.output.allocator)
 	result^ = {
-		span = binop.span,
-		op   = binop.op,
+		span = full_span,
+		op   = op,
 		lhs  = real_lhs,
 		rhs  = real_rhs,
-		type = inferred_type if binop.op in common.ARITHMETIC_BINOPS else .Boolean,
-		unit = res_unit,
+		type = inferred_type if op in common.ARITHMETIC_BINOPS else .Boolean,
+		unit = unit,
 	}
 	return hir.Expression(result)
 }
@@ -926,6 +948,7 @@ _comptime_unop :: proc(
 	op: common.Unary_Op,
 	value: common.Primitive_Value,
 	allocator: runtime.Allocator,
+	type: Comptime_Type = nil,
 ) -> common.Primitive_Value {
 	switch op {
 	case .Positive:
@@ -934,6 +957,12 @@ _comptime_unop :: proc(
 		return exact.negate(value.(exact.Rat), allocator)
 	case .Not:
 		return !value.(bool)
+	case .Bitwise_Complement:
+		width, signed := _bitwise_shape(type)
+		assert(width > 0, "comptime bitwise complement requires an integer of a known size")
+		n := _integer_value(value.(exact.Rat))
+		result := exact.int_sub(exact.Int(i128(-1)), n, allocator)
+		return exact.Rat{_truncate_integer(result, width, signed, allocator), 1}
 	}
 
 	fmt.panicf(
@@ -947,6 +976,7 @@ _comptime_binop :: proc(
 	op: common.Binary_Op,
 	lhs, rhs: common.Primitive_Value,
 	allocator: runtime.Allocator,
+	type: Comptime_Type = nil,
 ) -> common.Primitive_Value {
 	switch op {
 	case .Add:
@@ -995,6 +1025,62 @@ _comptime_binop :: proc(
 		return lhs.(bool) && rhs.(bool)
 	case .Or:
 		return lhs.(bool) || rhs.(bool)
+	case .Bitwise_And:
+		l := _integer_value(lhs.(exact.Rat))
+		r := _integer_value(rhs.(exact.Rat))
+		return exact.Rat{exact.int_bit_and(l, r, allocator), 1}
+	case .Bitwise_Or:
+		l := _integer_value(lhs.(exact.Rat))
+		r := _integer_value(rhs.(exact.Rat))
+		return exact.Rat{exact.int_bit_or(l, r, allocator), 1}
+	case .Bitwise_Xor:
+		l := _integer_value(lhs.(exact.Rat))
+		r := _integer_value(rhs.(exact.Rat))
+		return exact.Rat{exact.int_bit_xor(l, r, allocator), 1}
+	case .Bitwise_Shift_Left, .Bitwise_Shift_Right, .Bitwise_Rotate_Left, .Bitwise_Rotate_Right:
+		width, signed := _bitwise_shape(type)
+		l := _integer_value(lhs.(exact.Rat))
+		r := _integer_value(rhs.(exact.Rat))
+		assert(!exact.int_is_negative(r), "bit count must be nonnegative")
+		rotate := op == .Bitwise_Rotate_Left || op == .Bitwise_Rotate_Right
+		assert(!rotate || width > 0, "rotation requires a fixed-width integer type")
+		if width > 0 && exact.int_ge(r, exact.Int(i128(width))) {
+			if rotate {
+				r = exact.int_mod(r, exact.Int(i128(width)), context.temp_allocator)
+			} else if op == .Bitwise_Shift_Right && exact.int_is_negative(l) {
+				return exact.Rat{-1, 1}
+			} else {
+				return exact.RAT_ZERO
+			}
+		}
+		if op == .Bitwise_Shift_Right &&
+		   exact.int_ge(r, exact.Int(i128(exact.int_bit_length(l)))) {
+			return exact.Rat{-1 if exact.int_is_negative(l) else 0, 1}
+		}
+		count, count_ok := exact.to_int(exact.Rat{r, 1}, int)
+		assert(count_ok, "bit count exceeds the supported range")
+		if rotate {
+			l = _truncate_integer(l, width, false, context.temp_allocator)
+		}
+		result: exact.Int
+		#partial switch op {
+		case .Bitwise_Shift_Left:
+			result = exact.int_shl(l, uint(count), allocator)
+		case .Bitwise_Shift_Right:
+			result = exact.int_shr(l, uint(count), allocator)
+		case .Bitwise_Rotate_Left, .Bitwise_Rotate_Right:
+			if count == 0 {
+				result = exact.clone_int(l, allocator)
+			} else {
+				left := count if op == .Bitwise_Rotate_Left else width - count
+				a := exact.int_shl(l, uint(left), context.temp_allocator)
+				b := exact.int_shr(l, uint(width - left), context.temp_allocator)
+				result = exact.int_bit_or(a, b, context.temp_allocator)
+			}
+		case:
+			unreachable()
+		}
+		return exact.Rat{_truncate_integer(result, width, signed, allocator), 1}
 	}
 
 	fmt.panicf(
@@ -1003,6 +1089,46 @@ _comptime_binop :: proc(
 		common.BINARY_OP_STRINGS[op],
 		reflect.get_union_variant(rhs),
 	)
+}
+
+_integer_value :: proc(value: exact.Rat) -> exact.Int {
+	assert(exact.is_one(value.denominator), "bitwise operands must be integers")
+	return value.numerator
+}
+
+_bitwise_shape :: proc(type: Comptime_Type) -> (width: int, signed: bool) {
+	if type == nil {
+		return
+	}
+	switch t in underlying_type(type) {
+	case hir.Type:
+		if primitive, ok := t.(hir.Primitive_Type); ok {
+			meta := PRIMITIVE_TYPE_METADATA[primitive]
+			if meta.numeric_class == .Integer && meta.size_bytes > 0 {
+				return meta.size_bytes * 8, meta.signedness == .Signed
+			}
+		}
+	case resolver.Flexible_Type:
+	}
+	return
+}
+
+_truncate_integer :: proc(
+	value: exact.Int,
+	width: int,
+	signed: bool,
+	allocator: runtime.Allocator,
+) -> exact.Int {
+	if width == 0 {
+		return exact.clone_int(value, allocator)
+	}
+	modulus := exact.int_shl(1, uint(width), context.temp_allocator)
+	mask := exact.int_sub(modulus, 1, context.temp_allocator)
+	result := exact.int_bit_and(value, mask, context.temp_allocator)
+	if signed && exact.int_ge(result, exact.int_shl(1, uint(width - 1), context.temp_allocator)) {
+		return exact.int_sub(result, modulus, allocator)
+	}
+	return exact.clone_int(result, allocator)
 }
 
 _comptime_equal :: proc(lhs, rhs: common.Primitive_Value) -> bool {

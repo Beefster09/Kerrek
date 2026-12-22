@@ -47,6 +47,17 @@ Builtin_ID :: enum {
 	Shape, // shape of any array, expressed as a fixed array
 	Count, // total number of indexable elements of any collection
 	Type_Size, // the size of any given type, or a value's type
+	Bit_And,
+	Bit_Or,
+	Bit_Xor,
+	Bit_Complement,
+	Bit_Sub, // same as bits.and(lhs, bits.compl(rhs))
+	Bit_Shift_Left,
+	Bit_Rotate_Left,
+	Bit_Shift_Right,
+	Bit_Rotate_Right,
+	Bit_Mask, // COMPTIME: synthesizes an integer literal with bits in an exclusive range set
+	Bit_Cast, // a safer version of transmute that only works on primitives and fixed arrays
 	RawPtr,
 	Pointer,
 	PtrAdd,
@@ -69,6 +80,7 @@ Builtin_Namespace :: enum {
 	Prelude = 0,
 	Unsafe,
 	Floats,
+	Bits,
 	RTTI,
 	SIMD,
 	CLib,
@@ -82,6 +94,7 @@ BUILTIN_NAMESPACE_PACKAGES := [Builtin_Namespace]struct {
 	.Prelude = {"builtins", "builtins"},
 	.Unsafe  = {"unsafe", "unsafe"},
 	.Floats  = {"floats", "floats"},
+	.Bits    = {"bits", "bits"},
 	.RTTI    = {"rtti", "rtti"},
 	.SIMD    = {"simd", "simd"},
 	.CLib    = {"bootstrap/clib", "clib"},
@@ -141,10 +154,40 @@ BUILTINS := [Builtin_ID]Builtin {
 	.PtrCast = {namespace = .Unsafe, name = "ptr_cast", kind = .Callable},
 	.Transmute = {namespace = .Unsafe, name = "transmute", kind = .Callable},
 
+	// = core::bits =
+	.Bit_And = {namespace = .Bits, name = "and", kind = .Callable},
+	.Bit_Or = {namespace = .Bits, name = "or", kind = .Callable},
+	.Bit_Xor = {namespace = .Bits, name = "xor", kind = .Callable},
+	.Bit_Complement = {namespace = .Bits, name = "not", kind = .Callable},
+	.Bit_Sub = {namespace = .Bits, name = "sub", kind = .Callable},
+	.Bit_Shift_Left = {namespace = .Bits, name = "shl", kind = .Callable},
+	.Bit_Rotate_Left = {namespace = .Bits, name = "rotl", kind = .Callable},
+	.Bit_Shift_Right = {namespace = .Bits, name = "shr", kind = .Callable},
+	.Bit_Rotate_Right = {namespace = .Bits, name = "rotr", kind = .Callable},
+	.Bit_Mask = {namespace = .Bits, name = "mask", kind = .Callable},
+	.Bit_Cast = {namespace = .Bits, name = "cast", kind = .Callable},
+
 	// = clib =
 	.C_stdout = {namespace = .CLib, name = "stdout", kind = .Variable},
 	.C_stderr = {namespace = .CLib, name = "stderr", kind = .Variable},
 	.C_stdin = {namespace = .CLib, name = "stdin", kind = .Variable},
+}
+@(rodata)
+BUILTIN_ALIASES := [?]struct {
+	namespace: Builtin_Namespace,
+	name:      Identifier,
+	to:        Builtin_ID,
+} {
+	{.Bits, "a", .Bit_And},
+	{.Bits, "mul", .Bit_And},
+	{.Bits, "o", .Bit_Or},
+	{.Bits, "add", .Bit_Or},
+	{.Bits, "x", .Bit_Xor},
+	{.Bits, "compl", .Bit_Complement},
+	{.Bits, "shift_left", .Bit_Shift_Left},
+	{.Bits, "shift_right", .Bit_Shift_Right},
+	{.Bits, "rotate_left", .Bit_Rotate_Left},
+	{.Bits, "rotate_right", .Bit_Rotate_Right},
 }
 
 _builtins: [Builtin_Namespace]map[Identifier]^Builtin
@@ -164,6 +207,10 @@ initialize :: proc() {
 			builtin.name,
 		)
 		_builtins[builtin.namespace][builtin.name] = &builtin
+	}
+
+	for alias in BUILTIN_ALIASES {
+		_builtins[alias.namespace][alias.name] = &BUILTINS[alias.to]
 	}
 }
 

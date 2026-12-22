@@ -1,0 +1,10 @@
+import core::bootstrap/clib;
+
+func main() {
+	clib.putchar('H');
+	clib.putchar('a');
+	clib.putchar('l');
+	clib.putchar('d');
+	clib.putchar('o');
+	clib.putchar('\n');
+}

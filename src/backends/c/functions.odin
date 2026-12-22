@@ -153,6 +153,47 @@ _translate_instruction :: proc(b: ^Backend, func: ^mir.Function, instruction: mi
 		_write_writable(b.w, op.dest)
 		io.write_string(b.w, " = !")
 		_write_operand(b.w, op.value)
+	case mir.Bitwise_Complement:
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ~")
+		_write_operand(b.w, op.value)
+	case mir.Bitwise_And:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " & ")
+		_write_operand(b.w, op.rhs)
+	case mir.Bitwise_Or:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " | ")
+		_write_operand(b.w, op.rhs)
+	case mir.Bitwise_Xor:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " ^ ")
+		_write_operand(b.w, op.rhs)
+	case mir.Shift_Left:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " << ")
+		_write_operand(b.w, op.rhs)
+	case mir.Shift_Right:
+		assert(op.dest != nil)
+		_write_writable(b.w, op.dest)
+		io.write_string(b.w, " = ")
+		_write_operand(b.w, op.lhs)
+		io.write_string(b.w, " >> ")
+		_write_operand(b.w, op.rhs)
+	case mir.Rotate_Left, mir.Rotate_Right:
+		panic("C backend bit rotations are not implemented")
 	case mir.Truncate:
 		trunc := op
 		assert(op.dest != nil)

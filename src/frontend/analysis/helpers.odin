@@ -122,6 +122,34 @@ eval_const_int :: proc(
 	return 0, false
 }
 
+extract_const_int :: proc(eres: Eval_Result, span: common.Span) -> (int, bool) {
+	if evaluated, is_const := eres.(Comptime_Value); is_const {
+		if value, ok := evaluated.value.(exact.Rat); ok {
+			intval, ok := exact.to_int(value, int)
+			if !ok {
+				diagnostics.emit(
+					.Cannot_Materialize_Value,
+					span,
+					"this expression does not evaluate to an integer",
+				)
+				return 0, false
+			}
+
+			return intval, true
+		} else {
+			diagnostics.emit(.Cannot_Materialize_Value, span, "this expression is not numeric")
+		}
+	} else {
+		diagnostics.emit(
+			.Cannot_Materialize_Value,
+			span,
+			"this expression is not known at compile time",
+		)
+	}
+
+	return 0, false
+}
+
 eval_const_str :: proc(
 	ts: ^Translation_State,
 	expr: ast.Expression,

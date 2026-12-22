@@ -54,6 +54,11 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			dest, out := _new_tmp(fb, node.type)
 			_append_ops(fb, mir.Logical_Not{dest = dest, value = base})
 			return out
+		case .Bitwise_Complement:
+			base := _lower_expression(fb, node.expr)
+			dest, out := _new_tmp(fb, node.type)
+			_append_ops(fb, mir.Bitwise_Complement{dest = dest, value = base})
+			return out
 		}
 
 	case ^hir.Binop_Expr:
@@ -642,6 +647,50 @@ _lower_binop :: proc(fb: ^Func_Builder, binop: ^hir.Binop_Expr) -> mir.Operand {
 		// TODO: scale down decimal division and convert to the target machine type
 		fb.current_block_id = after
 		return result
+
+
+	case .Bitwise_And:
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
+		result, out := _new_tmp(fb, binop.type)
+		_append_ops(fb, mir.Bitwise_And{dest = result, lhs = lhs, rhs = rhs})
+		return out
+
+	case .Bitwise_Or:
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
+		result, out := _new_tmp(fb, binop.type)
+		_append_ops(fb, mir.Bitwise_Or{dest = result, lhs = lhs, rhs = rhs})
+		return out
+
+	case .Bitwise_Xor:
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
+		result, out := _new_tmp(fb, binop.type)
+		_append_ops(fb, mir.Bitwise_Xor{dest = result, lhs = lhs, rhs = rhs})
+		return out
+
+	case .Bitwise_Shift_Left:
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
+		result, out := _new_tmp(fb, binop.type)
+		_append_ops(fb, mir.Shift_Left{type = mode.type, dest = result, lhs = lhs, rhs = rhs})
+		return out
+
+	case .Bitwise_Shift_Right:
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
+		result, out := _new_tmp(fb, binop.type)
+		_append_ops(fb, mir.Shift_Right{type = mode.type, dest = result, lhs = lhs, rhs = rhs})
+		return out
+
+	case .Bitwise_Rotate_Left:
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
+		result, out := _new_tmp(fb, binop.type)
+		_append_ops(fb, mir.Rotate_Left{type = mode.type, dest = result, lhs = lhs, rhs = rhs})
+		return out
+
+	case .Bitwise_Rotate_Right:
+		lhs, rhs, mode := _lower_binop_operands(fb, binop)
+		result, out := _new_tmp(fb, binop.type)
+		_append_ops(fb, mir.Rotate_Right{type = mode.type, dest = result, lhs = lhs, rhs = rhs})
+		return out
+
 
 	case .Equal, .Not_Equal, .Less, .Less_Equal, .Greater, .Greater_Equal, .Is, .Is_Not, .And, .Or:
 		mat_bool := _new_mut_tmp(fb, hir.Primitive_Type.Boolean)

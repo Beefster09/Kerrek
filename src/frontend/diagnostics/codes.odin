@@ -202,6 +202,8 @@ Code :: enum {
 	Invalid_Loop_Control_Variable,
 	// a range loop is not valid
 	Invalid_Loop_Range,
+	// a cast is technically valid but should be represented another way
+	Dubious_Cast,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -683,6 +685,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Error,
 		summary = "a range loop is not valid",
+	},
+	.Dubious_Cast = {
+		origin = .Semantic,
+		default_level = .Warning,
+		summary = "a cast is technically valid but should be represented another way",
 	},
 	// MISC
 	.Not_Implemented = {

@@ -209,6 +209,7 @@ _eval_intrinsic_call :: proc(
 				arg_exprs[0].span,
 				"first argument of ptr_cast must be a pointer type",
 			)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		ptr, ptr_is_expr := arg_exprs[1].value.(hir.Expression)
@@ -223,6 +224,7 @@ _eval_intrinsic_call :: proc(
 			if ptr_ok {
 				diagnostics.note(diag, "the type of this expression is %s", ptr_type)
 			}
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		return _eval_cast(ts, new_type, ptr, callish.span, hir.span(ptr), .Pointer)
@@ -233,16 +235,134 @@ _eval_intrinsic_call :: proc(
 		}
 
 		new_type, type_ok := util.chain_extract(arg_exprs[0].value, hir.Expression, hir.Type)
-		if !type_ok || !is_pointer(new_type) {
+		if !type_ok {
 			diagnostics.emit(
 				.Argument_Type_Mismatch,
 				arg_exprs[0].span,
-				"first argument of ptr_cast must be a pointer type",
+				"first argument of transmute must be a type",
 			)
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		value, value_is_expr := arg_exprs[1].value.(hir.Expression)
+		value_type, value_unit, value_ok := hir.type_and_unit(value)
+		if !value_is_expr || !value_ok {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[0].span,
+				"second argument of transmute must be a value",
+			)
+			return hir.Expression(poison(ts, callish.span))
 		}
 
 		// TODO: check that the new type is the same size as the value's type
-		_eval_cast(ts, new_type, arg_exprs[1].value, callish.span, arg_exprs[1].span, .Transmute)
+
+		if is_pointer(new_type) && is_pointer(value_type) {
+			diagnostics.emit(
+				.Dubious_Cast,
+				callish.span,
+				"transmute should not be used to cast pointers. Use ptr_cast instead.",
+			)
+		}
+
+		return _eval_cast(ts, new_type, value, callish.span, arg_exprs[1].span, .Transmute)
+
+	case .Bit_Cast:
+		if !_check_arity("bits.cast", callish.span, arg_exprs, 2) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		new_type, type_ok := util.chain_extract(arg_exprs[0].value, hir.Expression, hir.Type)
+		if !type_ok {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[0].span,
+				"first argument of bits.cast must be a type",
+			)
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		value, value_is_expr := arg_exprs[1].value.(hir.Expression)
+		value_type, value_unit, value_ok := hir.type_and_unit(value)
+		if !value_is_expr || !value_ok {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_exprs[0].span,
+				"second argument of bits.cast must be a value",
+			)
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		// TODO: check the following properties:
+		// - both types are the same size
+		// - neither type contains pointers, recursively
+		// - all possible bit patterns of both types are valid, thus:
+		//   - no padding
+		//   - no enums (even simple enums)
+		//   - no strings
+
+		if is_pointer(new_type) || is_pointer(value_type) {
+			diag := diagnostics.emit(
+				.Argument_Type_Mismatch,
+				callish.span,
+				"bit casting cannot be used on pointers",
+			)
+			diagnostics.note(
+				diag,
+				"casting pointers is unsafe. Use unsafe.ptr_cast or unsafe.transmute instead",
+				disposition = .Negative,
+			)
+		}
+
+		return _eval_cast(ts, new_type, value, callish.span, arg_exprs[1].span, .Transmute)
+
+	case .Bit_And:
+		return _eval_bitwise_binop(ts, .Bitwise_And, arg_exprs, callish.span)
+
+	case .Bit_Or:
+		return _eval_bitwise_binop(ts, .Bitwise_Or, arg_exprs, callish.span)
+
+	case .Bit_Xor:
+		return _eval_bitwise_binop(ts, .Bitwise_Xor, arg_exprs, callish.span)
+
+	case .Bit_Shift_Left:
+		return _eval_bitwise_binop(ts, .Bitwise_Shift_Left, arg_exprs, callish.span)
+
+	case .Bit_Rotate_Left:
+		return _eval_bitwise_binop(ts, .Bitwise_Rotate_Left, arg_exprs, callish.span)
+
+	case .Bit_Shift_Right:
+		return _eval_bitwise_binop(ts, .Bitwise_Shift_Right, arg_exprs, callish.span)
+
+	case .Bit_Rotate_Right:
+		return _eval_bitwise_binop(ts, .Bitwise_Rotate_Right, arg_exprs, callish.span)
+
+	case .Bit_Mask:
+		if !_check_arity("bits.mask", callish.span, arg_exprs, 2) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		start, start_ok := extract_const_int(arg_exprs[0].value, arg_exprs[0].span)
+		end, end_ok := extract_const_int(arg_exprs[1].value, arg_exprs[1].span)
+
+		if !start_ok || !end_ok {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		if start > end {
+			diagnostics.emit(.TBD, callish.span, "invalid bit mask")
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		top := exact.int_shl(i128(1), uint(end), context.temp_allocator)
+		top = exact.sub(top, i128(1), context.temp_allocator)
+		bottom := exact.int_shl(i128(1), uint(start), context.temp_allocator)
+		bottom = exact.sub(bottom, i128(1), context.temp_allocator)
+		return Comptime_Value {
+			value = exact.Rat{exact.sub(top, bottom, ts.output.allocator), i128(1)},
+			type = Flexible_Type{affinity = .Unsigned_Integer},
+			unit = hir.Indeterminate_Unit.Flexible,
+		}
 	}
 
 	diagnostics.emit(
@@ -496,4 +616,101 @@ _eval_cap :: proc(
 		unit = hir.Indeterminate_Unit.No_Unit,
 	}
 	return field_of
+}
+
+_eval_bitwise_binop :: proc(
+	ts: ^Translation_State,
+	op: common.Binary_Op,
+	args: []_Argument,
+	full_span: common.Span,
+) -> Eval_Result {
+
+	if len(args) != 2 {
+		diagnostics.emit(
+			.Call_Arity_Mismatch,
+			full_span,
+			"%s operator function takes 2 arguments, got %d",
+			common.BINARY_OP_STRINGS[op],
+			len(args),
+		)
+		return hir.Expression(poison(ts, full_span))
+	}
+
+	for arg in args {
+		if arg.name != nil {
+			diagnostics.emit(
+				.Invalid_Named_Argument,
+				full_span,
+				"%s operator function does not take named arguments",
+				common.BINARY_OP_STRINGS[op],
+			)
+			return hir.Expression(poison(ts, full_span))
+		}
+	}
+
+	lhs := args[0].value
+	lhs_type, lhs_unit, lhs_has_type := _type_and_unit(lhs)
+	rhs := args[1].value
+	rhs_type, rhs_unit, rhs_has_type := _type_and_unit(rhs)
+
+	#partial switch op {
+	case .Bitwise_And, .Bitwise_Or, .Bitwise_Xor:
+		if !types_equal(lhs_type, rhs_type) {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				full_span,
+				"%s requires both operands to be the same type",
+				common.BINARY_OP_STRINGS[op],
+			)
+			return hir.Expression(poison(ts, full_span))
+		}
+
+	case .Bitwise_Rotate_Left, .Bitwise_Rotate_Right:
+		if _, left_is_concrete := lhs_type.(hir.Type); !left_is_concrete {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				args[0].span,
+				"%s requires the left operand to have a concrete type",
+				common.BINARY_OP_STRINGS[op],
+			)
+			return hir.Expression(poison(ts, full_span))
+		}
+		fallthrough
+	case .Bitwise_Shift_Left, .Bitwise_Shift_Right:
+	case:
+		unreachable()
+	}
+
+	if _, right_is_flex := rhs_type.(Flexible_Type); right_is_flex {
+		if r_value, r_is_num := rhs.(Comptime_Value).value.(exact.Rat);
+		   !r_is_num || exact.is_negative(r_value) {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				args[1].span,
+				"%s requires the right operand to be a nonnegative integer",
+				common.BINARY_OP_STRINGS[op],
+			)
+			return hir.Expression(poison(ts, full_span))
+		}
+	} else if is_signed(rhs_type) || !is_integer(rhs_type) {
+		diagnostics.emit(
+			.Argument_Type_Mismatch,
+			args[1].span,
+			"%s requires the right operand to be an unsigned integer",
+			common.BINARY_OP_STRINGS[op],
+		)
+		return hir.Expression(poison(ts, full_span))
+	}
+
+	return _finish_eval_binop(
+		ts,
+		op,
+		type = lhs_type,
+		unit = hir.Indeterminate_Unit.No_Unit,
+		lhs = lhs,
+		rhs = rhs,
+		full_span = full_span,
+		left_span = args[0].span,
+		right_span = args[1].span,
+	)
 }
