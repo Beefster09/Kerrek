@@ -83,6 +83,38 @@ _eval_intrinsic_call :: proc(
 	}
 
 	#partial switch callee.id {
+	case .Type_Size:
+		if !_check_arity("sizeof", callish.span, arg_exprs, 1) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		arg, arg_is_expr := arg_exprs[0].value.(hir.Expression)
+
+		if arg_is_expr {
+			if type, is_type := arg.(hir.Type); is_type {
+				return Comptime_Value {
+					value = exact.Rat{i128(size_of_type(type)), i128(1)},
+					type = Flexible_Type{affinity = .Integer},
+					unit = hir.Indeterminate_Unit.Flexible,
+				}
+			}
+
+			if type, _, has_type := hir.type_and_unit(arg); has_type {
+				return Comptime_Value {
+					value = exact.Rat{i128(size_of_type(type)), i128(1)},
+					type = Flexible_Type{affinity = .Integer},
+					unit = hir.Indeterminate_Unit.Flexible,
+				}
+			}
+		}
+
+		diagnostics.emit(
+			.Argument_Type_Mismatch,
+			arg_exprs[0].span,
+			"sizeof can only be called on a type or an expression with a concrete type",
+		)
+		return hir.Expression(poison(ts, callish.span))
+
 	case .Abs:
 		if !_check_arity("abs", callish.span, arg_exprs, 1) {
 			return hir.Expression(poison(ts, callish.span))
@@ -168,11 +200,6 @@ _eval_intrinsic_call :: proc(
 
 	case .Count:
 		if !_check_arity("count", callish.span, arg_exprs, 1) {
-			return hir.Expression(poison(ts, callish.span))
-		}
-
-	case .Type_Size:
-		if !_check_arity("sizeof", callish.span, arg_exprs, 1) {
 			return hir.Expression(poison(ts, callish.span))
 		}
 

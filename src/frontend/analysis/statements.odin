@@ -861,6 +861,44 @@ _build_each_loop :: proc(
 
 	// TODO: put label in scope (needs symbol identity for labels)
 
+	_synthesize_control_var :: proc(
+		ts: ^Translation_State,
+		name: Maybe(common.Name),
+		value: hir.Expression,
+		type: hir.Type,
+		unit: hir.Realized_Unit,
+		func: ^resolver.Function,
+		control_scope: ^resolver.Lexical_Scope,
+	) -> ^hir.Local_Variable {
+		symbol := resolver.new_symbol(
+			ts.symbol_resolver,
+			resolver.Local_Variable,
+			name.?.id if name != nil else "<anonymous>",
+		)
+		symbol.state = .Done
+		symbol.defined_in = func.defined_in
+
+		if n, ok := name.?; ok {
+			resolver.define_local(
+				control_scope,
+				n,
+				symbol,
+				warn_shadowing = {} if name == nil else {.Builtins, .Outer_Scopes},
+			)
+		}
+
+		var := new(hir.Local_Variable, ts.output.allocator)
+		var^ = {
+			span = name.?.span if name != nil else hir.span(value),
+			id   = symbol.id,
+			name = name.? or_else {id = "<anonymous>"},
+			expr = value,
+			type = type,
+			unit = unit,
+		}
+		return var
+	}
+
 	init := make([dynamic]^hir.Local_Variable, 0, 3, ts.output.allocator)
 	pre_steps := make([dynamic]hir.Statement, ts.output.allocator)
 	post_steps := make([dynamic]hir.Statement, ts.output.allocator)
@@ -878,34 +916,32 @@ _build_each_loop :: proc(
 			)
 		}
 
-		counter_unit := ast.Inferred_Unit {
-			span = common.collapse_span_to_end(src.value.span),
-		}
-		counter_ast := ast.Local_Variable {
-			span = common.merge_spans(src.value.span, ast.span(over.start)),
-			name = src.value,
-			unit = &counter_unit,
-			expr = over.start,
-		}
-		counter := _define_local_var(ts, &counter_ast, func, &control_scope, outer_scope)
+		start := evaluate(ts, over.start, outer_scope)
+		end := evaluate(ts, over.end, outer_scope)
 
-		end_unit := ast.Inferred_Unit {
-			span = common.collapse_span_to_end(ast.span(over.end)),
+		by: Eval_Result
+		if over.by != nil {
+			by = evaluate(ts, over.by, outer_scope)
+		} else {
+			by = Comptime_Value {
+				value = exact.RAT_ONE,
+				type = Flexible_Type{affinity = .Integer},
+				unit = hir.Indeterminate_Unit.Flexible,
+			}
 		}
-		end_ast := ast.Local_Variable {
-			span = ast.span(over.end),
-			name = {id = "<end>", span = common.collapse_span(ast.span(over.end))},
-			unit = &end_unit,
-			expr = over.end,
-		}
-		end := _define_local_var(ts, &end_ast, func, &control_scope, outer_scope)
 
-		if counter == nil || end == nil {
-			// variable definitions should have already emitted diagnostics on the failure path
+		start_type, start_unit, start_ok := _type_and_unit(start)
+		end_type, end_unit, end_ok := _type_and_unit(end)
+		by_type, by_unit, by_ok := _type_and_unit(by)
+
+		if !start_ok || !end_ok || !by_ok {
+			// at least one of those evaluates should have already emitted diagnostics
 			return nil
 		}
 
-		if !types_equal(counter.type, end.type) {
+		common_type, coerce_ok := coerce(start_type, end_type)
+
+		if !coerce_ok {
 			diag := diagnostics.emit(
 				.Invalid_Loop_Range,
 				over.span,
@@ -914,14 +950,33 @@ _build_each_loop :: proc(
 			diagnostics.note(
 				diag,
 				"the start has type %s and the end has type %s",
-				counter.type,
-				end.type,
+				start_type,
+				end_type,
 			)
 			return nil
 		}
 
-		primitive_type, is_primitive := underlying_type(counter.type).(hir.Primitive_Type)
-		if !is_primitive ||
+		common_type, coerce_ok = coerce(common_type, by_type)
+
+		if !coerce_ok {
+			diag := diagnostics.emit(
+				.Invalid_Loop_Range,
+				over.span,
+				"loop range interval type does not match the start and end types",
+			)
+			diagnostics.note(
+				diag,
+				"the range has type %s and the interval has type %s",
+				common_type,
+				by_type,
+			)
+			return nil
+		}
+
+		counter_type, infer_ok := infer_type(common_type, over.span)
+		primitive_type, is_primitive := underlying_type(counter_type).(hir.Primitive_Type)
+		if !infer_ok ||
+		   !is_primitive ||
 		   primitive_type not_in
 			   (bit_set[hir.Primitive_Type] {
 						   .Int,
@@ -943,15 +998,15 @@ _build_each_loop :: proc(
 				ast.span(over.start),
 				"only integer types, bytes, runes, or distinct types backed by them are valid for loop ranges",
 			)
-			diagnostics.note(diag, "the type of the range values is %s", counter.type)
+			diagnostics.note(diag, "the type of the range values is %s", counter_type)
 			return nil
 		}
 
-		if !_units_equal(counter.unit, end.unit) {
-			if _unit_is_flexible(counter.unit) {
-				counter.unit = end.unit
-			} else if _unit_is_flexible(end.unit) {
-				end.unit = counter.unit
+		if !_units_equal(start_unit, end_unit) {
+			if _unit_is_flexible(start_unit) {
+				start_unit = end_unit
+			} else if _unit_is_flexible(end_unit) {
+				end_unit = start_unit
 			} else {
 				diag := diagnostics.emit(
 					.Invalid_Loop_Range,
@@ -961,28 +1016,120 @@ _build_each_loop :: proc(
 				diagnostics.note(
 					diag,
 					"the start has unit '%s' and the end has unit '%s'",
-					counter.unit,
-					end.unit,
+					start_unit,
+					end_unit,
 				)
 				return nil
 			}
 		}
 
-		append(&init, counter, end)
+		if !_units_equal(start_unit, by_unit) {
+			if _unit_is_flexible(by_unit) {
+				by_unit = start_unit
+			} else {
+				diag := diagnostics.emit(
+					.Invalid_Loop_Range,
+					over.span,
+					"loop range range and interval units do not match",
+				)
+				diagnostics.note(
+					diag,
+					"the range unit '%s' and the interval has unit '%s'",
+					start_unit,
+					by_unit,
+				)
+				return nil
+			}
+		}
+
+		counter, counter_ok := materialize_expression(
+			ts,
+			start,
+			ast.span(over.start),
+			counter_type,
+		)
+		counter_decl := _synthesize_control_var(
+			ts,
+			src.value,
+			counter,
+			counter_type,
+			start_unit,
+			func,
+			&control_scope,
+		)
+
+		append(&init, counter_decl)
 
 		counter_var := new(hir.Var_Expr, ts.output.allocator)
 		counter_var^ = {
-			references = counter,
-			span       = counter.span,
-			type       = counter.type,
-			unit       = counter.unit,
+			references = counter_decl,
+			span       = counter_decl.span,
+			type       = counter_decl.type,
+			unit       = counter_decl.unit,
 		}
-		end_var := new(hir.Var_Expr, ts.output.allocator)
-		end_var^ = {
-			references = end,
-			span       = end.span,
-			type       = end.type,
-			unit       = end.unit,
+
+		end_expr, interval: hir.Expression
+
+		#partial switch end_ct in end {
+		case Comptime_Value:
+			ok: bool
+			end_expr, ok = materialize_value(ts, end_ct, ast.span(over.end), counter_type)
+			if !ok {
+				return nil
+			}
+		case hir.Expression:
+			end, end_ok := materialize_expression(ts, end, ast.span(over.end), counter_type)
+			end_decl := _synthesize_control_var(
+				ts,
+				nil,
+				end,
+				counter_type,
+				start_unit,
+				func,
+				&control_scope,
+			)
+
+			end_var := new(hir.Var_Expr, ts.output.allocator)
+			end_var^ = {
+				references = end_decl,
+				span       = end_decl.span,
+				type       = end_decl.type,
+				unit       = end_decl.unit,
+			}
+			end_expr = end_var
+		case:
+			unreachable()
+		}
+
+		#partial switch by_ct in by {
+		case Comptime_Value:
+			ok: bool
+			interval, ok = materialize_value(ts, by_ct, ast.span(over.by), counter_type)
+			if !ok {
+				return nil
+			}
+		case hir.Expression:
+			by, by_ok := materialize_expression(ts, by, ast.span(over.by), counter_type)
+			by_decl := _synthesize_control_var(
+				ts,
+				nil,
+				by,
+				counter_type,
+				start_unit,
+				func,
+				&control_scope,
+			)
+
+			by_var := new(hir.Var_Expr, ts.output.allocator)
+			by_var^ = {
+				references = by_decl,
+				span       = by_decl.span,
+				type       = by_decl.type,
+				unit       = by_decl.unit,
+			}
+			interval = by_var
+		case:
+			unreachable()
 		}
 
 		cmp := new(hir.Binop_Expr, ts.output.allocator)
@@ -990,31 +1137,20 @@ _build_each_loop :: proc(
 			op   = .Less_Equal if over.inclusive else .Less,
 			span = common.merge_spans(src.value.span, ast.span(over.end)),
 			lhs  = counter_var,
-			rhs  = end_var,
+			rhs  = end_expr,
 			type = hir.Primitive_Type.Boolean,
 			unit = hir.Indeterminate_Unit.No_Unit,
 		}
 		condition = cmp
-
-		one := new(hir.Const_Expr, ts.output.allocator)
-		one^ = {
-			span  = common.collapse_span_to_end(ast.span(over.end)),
-			value = _materialize_primitive_number(
-				primitive_type,
-				exact.RAT_ONE,
-			) or_else unreachable(),
-			type  = counter.type,
-			unit  = counter.unit,
-		}
 
 		increment := new(hir.Binop_Expr, ts.output.allocator)
 		increment^ = {
 			op   = .Less_Equal if over.inclusive else .Less,
 			span = src.value.span,
 			lhs  = counter_var,
-			rhs  = one,
-			type = counter.type,
-			unit = counter.unit,
+			rhs  = interval,
+			type = counter_type,
+			unit = start_unit,
 		}
 		iteration := new(hir.Assign_Statement, ts.output.allocator)
 		iteration^ = {

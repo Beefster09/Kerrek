@@ -539,6 +539,42 @@ _realized_types_equal :: proc(a, b: hir.Type) -> bool {
 	return false
 }
 
+size_of_type :: proc(type: hir.Type) -> int {
+	switch concrete in type {
+	case hir.Primitive_Type:
+		return PRIMITIVE_TYPE_METADATA[concrete].size_bytes
+	case hir.Fixed_Decimal:
+		if concrete.magnitude < common.INT64_DECIMAL_MAX_MAGNITUDE {
+			return 8
+		} else if concrete.magnitude < common.INT128_DECIMAL_MAX_MAGNITUDE {
+			return 16
+		} else {
+			fmt.panicf(
+				"decimal type with magnitude = %f is too big, and thus has no size",
+				concrete.magnitude,
+			)
+		}
+	case ^hir.Struct_Type:
+	case ^hir.Enum_Type:
+	case ^hir.Distinct_Type:
+		return size_of_type(concrete.underlying)
+	case ^hir.Interface:
+	case ^hir.Generic_Type:
+	case ^hir.Fixed_Array_Type:
+	case ^hir.Dynamic_Array_Type:
+	case ^hir.View_Type:
+	case ^hir.Map_Type:
+	case ^hir.Optional_Type:
+	case ^hir.Pointer_Type:
+		return 8
+	case ^hir.Tagged_Type:
+		return size_of_type(concrete.base)
+	case ^hir.Func_Type:
+	}
+
+	fmt.panicf("sizeof not yet implemented for %s", type)
+}
+
 is_assignable_to :: proc(dest, value: hir.Type) -> bool {
 	// NOTE: this might be more complicated later
 	return _type_implicitly_converts(dest, value)

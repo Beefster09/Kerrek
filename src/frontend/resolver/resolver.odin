@@ -565,38 +565,52 @@ span_of_name :: proc {
 }
 
 symbol_span :: proc(named: Symbol) -> (common.Span, bool) {
+	_get_name_span :: #force_inline proc(sym: $T) -> (common.Span, bool) {
+		if sym.ast != nil {
+			return sym.ast.name.span, true
+		}
+		when intrinsics.type_has_field(T, "hir") {
+			if sym.hir != nil {
+				return sym.hir.name.span, true
+			}
+		}
+		return {}, false
+	}
 	switch symbol in named {
 	case ^Import:
 		return symbol.namespace.span, true
 	case ^Builtin:
 		return {}, false
 	case ^Function:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Foreign_Function:
 		if name, ok := symbol.ast.name.?; ok {
 			return name.span, true
 		}
 	case ^Type_Alias:
-		return symbol.ast.name.span, true
+		if symbol.ast != nil {
+			return symbol.ast.name.span, true
+		}
+		return {}, false
 	case ^Constant:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Global_Variable:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Local_Variable:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Base_Unit:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Unit_Alias:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Capability:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Annotation:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Formal_Parameter:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Distinct_Type:
 		return {}, false // TODO
-	// return symbol.ast.name.span, true
+	// return _get_name_span(symbol)
 	case ^Struct_Type:
 		if name, ok := symbol.ast.name.?; ok {
 			return name.span, true
@@ -608,9 +622,9 @@ symbol_span :: proc(named: Symbol) -> (common.Span, bool) {
 		}
 		return {}, false
 	case ^Interface_Type:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	case ^Interface_Impl:
-		return symbol.ast.name.span, true
+		return _get_name_span(symbol)
 	}
 	return {}, false
 }
