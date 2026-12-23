@@ -692,10 +692,25 @@ is_writable_here :: proc(
 		diagnostics.emit(.Invalid_Assign_Destination, node.span, "functions are not assignable")
 		return false
 	case ^hir.Static_Call_Expr:
-		diagnostics.emit(.Invalid_Assign_Destination, node.span, "call results are not assignable")
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			node.span,
+			"static call results are not assignable",
+		)
 		return false
 	case ^hir.Dynamic_Call_Expr:
-		diagnostics.emit(.Invalid_Assign_Destination, node.span, "call results are not assignable")
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			node.span,
+			"dynamic call results are not assignable",
+		)
+		return false
+	case ^hir.Intrinsic_Call_Expr:
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			node.span,
+			"intrinsic call results are not assignable",
+		)
 		return false
 	case ^hir.Evaluate_Once:
 		return is_writable_here(ts, node.expr, func, scope)

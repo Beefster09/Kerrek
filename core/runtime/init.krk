@@ -1,0 +1,12 @@
+import core::bootstrap/clib;
+import core::unsafe;
+
+let argv: [owned]String;
+
+func _pre_entry(entry_argc: Int32, entry_argv: unsafe.Pointer(clib.CString)) {
+	\\ argv = make([owned]String, entry_argc);
+	loop i in Int32(0) ..< entry_argc {
+		let arg = unsafe.ptr_add(entry_argv, sizeof(clib.CString) * i)^;
+		argv[i] = unsafe.transmute(String, rawstr_from_cstring(arg));
+	}
+}

@@ -8,6 +8,7 @@ import "core:reflect"
 
 import "../../common"
 import "../../common/exact"
+import "../../util"
 import "../ast"
 import "../diagnostics"
 import "../hir"
@@ -892,6 +893,13 @@ _realized_is_nilable :: proc(t: hir.Type) -> bool {
 		return true
 	case:
 		unreachable()
+	}
+	return false
+}
+
+_is_sized_unsigned_int :: proc(type: Comptime_Type) -> bool {
+	if t, ok := util.chain_extract(underlying_type(type), hir.Type, hir.Primitive_Type); ok {
+		return t in bit_set[hir.Primitive_Type]{.UInt128, .UInt64, .UInt32, .UInt16, .UInt8}
 	}
 	return false
 }

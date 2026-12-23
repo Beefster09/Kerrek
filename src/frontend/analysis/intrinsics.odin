@@ -3,6 +3,7 @@ package analysis
 import "base:runtime"
 import "core:fmt"
 import "core:reflect"
+import "core:slice"
 import "core:strings"
 
 import "../../common"
@@ -13,6 +14,28 @@ import "../diagnostics"
 import "../hir"
 import "../resolver"
 import "../units"
+
+Intrinsic_Signature :: struct {
+	builtin_id:   resolver.Builtin_ID,
+	intrinsic_id: common.Identifier,
+	arguments:    []Intrinsic_Parameter,
+}
+Intrinsic_Parameter :: struct {
+	name: Maybe(common.Identifier),
+	type: union {
+		hir.Type,
+		_Is_Type_Func,
+		_Type_Same_As,
+	},
+}
+_Is_Type_Func :: #type proc(type: Comptime_Type) -> bool
+_Type_Same_As :: struct {
+	arg_index: int,
+}
+
+INTRINSIC_SIGNATURES := []Intrinsic_Signature {
+	{.Bit_Count_Ones, "popcnt", {{type = _is_sized_unsigned_int}}},
+}
 
 _eval_intrinsic_call :: proc(
 	ts: ^Translation_State,
@@ -530,10 +553,18 @@ _eval_len :: proc(
 	raw_arg: Eval_Result,
 	arg_span, full_span: common.Span,
 ) -> Eval_Result {
+	if const_arg, ok := raw_arg.(Comptime_Value); ok {
+		if str_arg, ok := const_arg.value.(string); ok {
+			return Comptime_Value {
+				value = exact.Rat{i128(len(str_arg)), i128(1)},
+				type = Flexible_Type{affinity = .Integer},
+				unit = hir.Indeterminate_Unit.No_Unit,
+			}
+		}
+	}
+
 	arg, arg_is_expr := raw_arg.(hir.Expression)
 	arg_type, arg_unit, arg_has_type := hir.type_and_unit(arg)
-
-	// TODO: constant string len
 
 	_generic_len_error :: proc(
 		ts: ^Translation_State,
@@ -556,6 +587,34 @@ _eval_len :: proc(
 		if concrete != .String {
 			return _generic_len_error(ts, arg_span, full_span)
 		}
+		call := new(hir.Intrinsic_Call_Expr, ts.output.allocator)
+		call^ = {
+			span      = full_span,
+			intrinsic = "str_len",
+			args      = slice.clone([]hir.Expression{arg}, ts.output.allocator),
+			type      = hir.Primitive_Type.Int,
+			unit      = hir.Indeterminate_Unit.No_Unit,
+		}
+		return hir.Expression(call)
+
+	case ^hir.Fixed_Array_Type:
+		if len(concrete.shape) != 1 {
+			diagnostics.emit(
+				.Argument_Type_Mismatch,
+				arg_span,
+				"this array has %d dimensions, so len() does not make sense",
+				len(concrete.shape),
+			)
+			return hir.Expression(poison(ts, full_span))
+		}
+
+		return Comptime_Value {
+			value = exact.Rat{i128(concrete.shape[0]), i128(1)},
+			type = Flexible_Type{affinity = .Integer},
+			unit = hir.Indeterminate_Unit.No_Unit,
+		}
+
+	case ^hir.Dynamic_Array_Type:
 		field_of := new(hir.Field_Access_Expr, ts.output.allocator)
 		field_of^ = {
 			span = full_span,
@@ -565,10 +624,7 @@ _eval_len :: proc(
 			unit = hir.Indeterminate_Unit.No_Unit,
 		}
 		return hir.Expression(field_of)
-	case ^hir.Fixed_Array_Type:
-		panic("TODO: len(Fixed_Array_Type)")
-	case ^hir.Dynamic_Array_Type:
-		panic("TODO: len(Dynamic_Array_Type)")
+
 	case ^hir.View_Type:
 		if concrete.dimensions != 1 {
 			diagnostics.emit(
@@ -579,7 +635,29 @@ _eval_len :: proc(
 			)
 			return hir.Expression(poison(ts, full_span))
 		}
-		panic("TODO: len(View_Type)")
+
+		field_of := new(hir.Field_Access_Expr, ts.output.allocator)
+		field_of^ = {
+			span = full_span,
+			base = arg,
+			field = common.Name{span = common.collapse_span_to_end(arg_span), id = "length"},
+			type = hir.Primitive_Type.Int,
+			unit = hir.Indeterminate_Unit.No_Unit,
+		}
+		index_of := new(hir.Index_Expr, ts.output.allocator)
+		index_of^ = {
+			span       = full_span,
+			collection = field_of,
+			args       = slice.clone(
+				[]hir.Index_Argument {
+					materialize_primitive(ts, 0, common.collapse_span_to_end(arg_span)),
+				},
+				ts.output.allocator,
+			),
+			type       = hir.Primitive_Type.Int,
+			unit       = hir.Indeterminate_Unit.No_Unit,
+		}
+		return hir.Expression(index_of)
 	case:
 		return _generic_len_error(ts, arg_span, full_span)
 	}

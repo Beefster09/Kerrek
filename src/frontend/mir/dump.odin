@@ -1,5 +1,6 @@
 package mir
 
+import "base:intrinsics"
 import "base:runtime"
 import "core:fmt"
 import "core:io"
@@ -121,55 +122,15 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 		io.write_string(w, ", ")
 		dump_operand(w, instruction.of)
 	case Add:
-		io.write_string(w, "add.")
-		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
-		io.write_string(w, OVERFLOW_MODE_MNEMONICS[instruction.mode.overflow])
-		io.write_rune(w, ' ')
-		dump_writable(w, instruction.dest)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.lhs)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.rhs)
+		_dump_binary(w, "add", instruction)
 	case Sub:
-		io.write_string(w, "sub.")
-		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
-		io.write_string(w, OVERFLOW_MODE_MNEMONICS[instruction.mode.overflow])
-		io.write_rune(w, ' ')
-		dump_writable(w, instruction.dest)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.lhs)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.rhs)
+		_dump_binary(w, "sub", instruction)
 	case Mul:
-		io.write_string(w, "mul.")
-		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
-		io.write_string(w, OVERFLOW_MODE_MNEMONICS[instruction.mode.overflow])
-		io.write_rune(w, ' ')
-		dump_writable(w, instruction.dest)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.lhs)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.rhs)
+		_dump_binary(w, "mul", instruction)
 	case Div:
-		io.write_string(w, "div.")
-		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
-		io.write_string(w, OVERFLOW_MODE_MNEMONICS[instruction.mode.overflow])
-		io.write_rune(w, ' ')
-		dump_writable(w, instruction.dest)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.lhs)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.rhs)
+		_dump_binary(w, "div", instruction)
 	case Rem:
-		io.write_string(w, "rem.")
-		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
-		io.write_string(w, OVERFLOW_MODE_MNEMONICS[instruction.mode.overflow])
-		io.write_rune(w, ' ')
-		dump_writable(w, instruction.dest)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.lhs)
-		io.write_string(w, ", ")
-		dump_operand(w, instruction.rhs)
+		_dump_binary(w, "rem", instruction)
 	case Negate:
 		io.write_string(w, "neg.")
 		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
@@ -189,19 +150,19 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 		io.write_string(w, ", ")
 		dump_operand(w, instruction.value)
 	case Bitwise_And:
-		_dump_bitwise_binary(w, "band", instruction.dest, instruction.lhs, instruction.rhs)
+		_dump_binary(w, "band", instruction)
 	case Bitwise_Or:
-		_dump_bitwise_binary(w, "bor", instruction.dest, instruction.lhs, instruction.rhs)
+		_dump_binary(w, "bor", instruction)
 	case Bitwise_Xor:
-		_dump_bitwise_binary(w, "bxor", instruction.dest, instruction.lhs, instruction.rhs)
+		_dump_binary(w, "bxor", instruction)
 	case Shift_Left:
-		_dump_bitwise_binary(w, "shl", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
+		_dump_binary(w, "shl", instruction)
 	case Shift_Right:
-		_dump_bitwise_binary(w, "shr", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
+		_dump_binary(w, "shr", instruction)
 	case Rotate_Left:
-		_dump_bitwise_binary(w, "rotl", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
+		_dump_binary(w, "rotl", instruction)
 	case Rotate_Right:
-		_dump_bitwise_binary(w, "rotr", instruction.dest, instruction.lhs, instruction.rhs, instruction.type)
+		_dump_binary(w, "rotr", instruction)
 	case Truncate:
 		io.write_string(w, "trunc ")
 		dump_writable(w, instruction.dest)
@@ -230,29 +191,34 @@ dump_instruction :: proc(w: io.Writer, instruction: Instruction) {
 			io.write_string(w, ", ")
 			dump_operand(w, arg)
 		}
+	case Intrinsic:
+		io.write_string(w, "@")
+		io.write_string(w, string(instruction.id))
+		io.write_string(w, "@ ")
+		for arg in instruction.args {
+			io.write_string(w, ", ")
+			dump_operand(w, arg)
+		}
 	case Debug_Marker:
 		fmt.wprintf(w, "; dbg %s", instruction.span)
 	}
 }
 
-_dump_bitwise_binary :: proc(
-	w: io.Writer,
-	name: string,
-	dest: Writable,
-	lhs, rhs: Operand,
-	type: Maybe(Primitive_Type) = nil,
-) {
-	io.write_string(w, name)
-	if t, ok := type.?; ok {
-		io.write_string(w, ".")
-		io.write_string(w, PRIMITIVE_TYPE_NAMES[t])
+_dump_binary :: #force_inline proc(w: io.Writer, mnemonic: string, instruction: $T) {
+	io.write_string(w, mnemonic)
+	io.write_string(w, ".")
+	when intrinsics.type_has_field(T, "type") {
+		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.type])
+	} else when intrinsics.type_has_field(T, "mode") {
+		io.write_string(w, PRIMITIVE_TYPE_NAMES[instruction.mode.type])
+		io.write_string(w, OVERFLOW_MODE_MNEMONICS[instruction.mode.overflow])
 	}
 	io.write_string(w, " ")
-	dump_writable(w, dest)
+	dump_writable(w, instruction.dest)
 	io.write_string(w, ", ")
-	dump_operand(w, lhs)
+	dump_operand(w, instruction.lhs)
 	io.write_string(w, ", ")
-	dump_operand(w, rhs)
+	dump_operand(w, instruction.rhs)
 }
 
 dump_operand :: proc(w: io.Writer, operand: Operand) {

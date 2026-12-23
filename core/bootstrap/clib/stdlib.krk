@@ -1,6 +1,7 @@
 import core::unsafe;
 
 type FileHandle = distinct unsafe.RawPtr;
+type CString = distinct unsafe.Pointer(Byte);
 
 foreign "C" {
 	func malloc(size: UInt64) -> unsafe.RawPtr;

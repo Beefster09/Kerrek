@@ -56,8 +56,13 @@ Builtin_ID :: enum {
 	Bit_Rotate_Left,
 	Bit_Shift_Right,
 	Bit_Rotate_Right,
-	Bit_Mask, // COMPTIME: synthesizes an integer literal with bits in an exclusive range set
+	Bit_Mask, // COMPTIME: synthesizes a flexible unsigned integer with bits in an exclusive range set
 	Bit_Cast, // a safer version of transmute that only works on primitives and fixed arrays
+	Bit_Count_Ones,
+	Bit_Count_Zeros,
+	Bit_Count_Leading_Zeros,
+	Bit_Count_Trailing_Zeros,
+	Bit_Reverse,
 	RawPtr,
 	Pointer,
 	PtrAdd,
@@ -166,6 +171,15 @@ BUILTINS := [Builtin_ID]Builtin {
 	.Bit_Rotate_Right = {namespace = .Bits, name = "rotr", kind = .Callable},
 	.Bit_Mask = {namespace = .Bits, name = "mask", kind = .Callable},
 	.Bit_Cast = {namespace = .Bits, name = "cast", kind = .Callable},
+	.Bit_Count_Ones = {namespace = .Bits, name = "count_ones", kind = .Callable},
+	.Bit_Count_Zeros = {namespace = .Bits, name = "count_zeros", kind = .Callable},
+	.Bit_Count_Leading_Zeros = {namespace = .Bits, name = "count_leading_zeros", kind = .Callable},
+	.Bit_Count_Trailing_Zeros = {
+		namespace = .Bits,
+		name = "count_trailing_zeros",
+		kind = .Callable,
+	},
+	.Bit_Reverse = {namespace = .Bits, name = "reverse", kind = .Callable},
 
 	// = clib =
 	.C_stdout = {namespace = .CLib, name = "stdout", kind = .Variable},
@@ -188,6 +202,9 @@ BUILTIN_ALIASES := [?]struct {
 	{.Bits, "shift_right", .Bit_Shift_Right},
 	{.Bits, "rotate_left", .Bit_Rotate_Left},
 	{.Bits, "rotate_right", .Bit_Rotate_Right},
+	{.Bits, "popcount", .Bit_Count_Ones},
+	{.Bits, "popcnt", .Bit_Count_Ones},
+	{.Bits, "clz", .Bit_Count_Leading_Zeros},
 }
 
 _builtins: [Builtin_Namespace]map[Identifier]^Builtin

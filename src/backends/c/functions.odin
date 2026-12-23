@@ -244,6 +244,21 @@ _translate_instruction :: proc(b: ^Backend, func: ^mir.Function, instruction: mi
 			_write_operand(b.w, arg)
 		}
 		io.write_string(b.w, ")")
+	case mir.Intrinsic:
+		if op.dest != nil {
+			_write_writable(b.w, op.dest)
+			io.write_string(b.w, " = ")
+		}
+		io.write_string(b.w, "intrin_")
+		io.write_string(b.w, string(op.id))
+		io.write_string(b.w, "(")
+		for arg, i in op.args {
+			if i > 0 {
+				io.write_string(b.w, ", ")
+			}
+			_write_operand(b.w, arg)
+		}
+		io.write_string(b.w, ")")
 	case mir.Debug_Marker:
 		fmt.wprintf(b.w, "// %s", op.span)
 		return

@@ -10,6 +10,7 @@ Module :: struct {
 	globals:   []Global_Var_Def,
 	functions: []Function,
 	entry:     ^Function,
+	pre_entry: ^Function,
 }
 
 Function :: struct {
@@ -29,7 +30,6 @@ Block :: struct {
 	ops: []Instruction,
 	end: Terminator,
 }
-
 
 Global_Var_ID :: distinct int
 Global_Var_Def :: struct {

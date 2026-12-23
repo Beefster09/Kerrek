@@ -25,6 +25,7 @@ Instruction :: union {
 	Truncate,
 	Call,
 	Indirect_Call,
+	Intrinsic,
 	Debug_Marker,
 }
 
@@ -112,16 +113,19 @@ Bitwise_Complement :: struct {
 }
 
 Bitwise_And :: struct {
+	type: Primitive_Type,
 	dest: Writable,
 	lhs:  Operand,
 	rhs:  Operand,
 }
 Bitwise_Or :: struct {
+	type: Primitive_Type,
 	dest: Writable,
 	lhs:  Operand,
 	rhs:  Operand,
 }
 Bitwise_Xor :: struct {
+	type: Primitive_Type,
 	dest: Writable,
 	lhs:  Operand,
 	rhs:  Operand,
@@ -152,8 +156,8 @@ Rotate_Right :: struct {
 }
 
 Truncate :: struct {
-	dest:  Writable,
 	type:  Primitive_Type,
+	dest:  Writable,
 	value: Operand,
 }
 
@@ -169,6 +173,12 @@ Call :: struct {
 Indirect_Call :: struct {
 	dest: Writable,
 	func: Operand,
+	args: []Operand,
+}
+
+Intrinsic :: struct {
+	dest: Writable,
+	id:   common.Identifier,
 	args: []Operand,
 }
 

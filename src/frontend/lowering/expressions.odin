@@ -188,7 +188,34 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		// TODO: this factors into escape analysis, but that's it
 		return _lower_expression(fb, node.expr)
 
-	case ^hir.Dynamic_Call_Expr:
+	case ^hir.Intrinsic_Call_Expr:
+		// TODO: some intrinsics lower to other calls at this point (e.g. len)
+		args := make([]mir.Operand, len(node.args))
+		for src_arg, i in node.args {
+			args[i] = _lower_expression(fb, src_arg)
+		}
+
+		for rt in RUNTIME_INTRINSICS {
+			if node.intrinsic == rt.from {
+				return lower_as_runtime_call(fb, rt.to, ..args)
+			}
+		}
+
+		call_op := mir.Intrinsic {
+			id   = node.intrinsic,
+			args = args,
+		}
+
+		if node.type != nil {
+			dest, out := _new_tmp(fb, node.type)
+			call_op.dest = dest
+			_append_ops(fb, call_op)
+			return out
+		} else {
+			_append_ops(fb, call_op)
+			return nil
+		}
+
 	case ^hir.Static_Call_Expr:
 		args := make([]mir.Operand, len(node.args))
 		for src_arg, i in node.args {
@@ -215,6 +242,8 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			_append_ops(fb, call_op)
 			return nil
 		}
+
+	case ^hir.Dynamic_Call_Expr:
 
 	case ^hir.Condition_Expr:
 		result := _new_mut_tmp(fb, node.type)

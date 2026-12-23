@@ -29,6 +29,7 @@ Expression :: union {
 	^Static_Func_Expr,
 	^Static_Call_Expr,
 	^Dynamic_Call_Expr,
+	^Intrinsic_Call_Expr,
 	^Evaluate_Once,
 	Type,
 	^Poison,
@@ -79,6 +80,8 @@ expression_span :: proc "contextless" (expr: Expression) -> Span {
 	case ^Static_Call_Expr:
 		return node.span
 	case ^Dynamic_Call_Expr:
+		return node.span
+	case ^Intrinsic_Call_Expr:
 		return node.span
 	case ^Evaluate_Once:
 		return expression_span(node.expr)
@@ -135,6 +138,8 @@ type_and_unit :: proc "contextless" (expr: Expression) -> (Type, Realized_Unit, 
 		return node.type, node.unit, node.type != nil && node.unit != nil
 	case ^Dynamic_Call_Expr:
 		return node.type, node.unit, node.type != nil && node.unit != nil
+	case ^Intrinsic_Call_Expr:
+		return node.type, node.unit, node.type != nil && node.unit != nil
 	case ^Evaluate_Once:
 		return type_and_unit(node.expr)
 	case Type:
@@ -181,6 +186,8 @@ set_unit :: proc "contextless" (expr: ^Expression, unit: Realized_Unit) {
 	case ^Static_Call_Expr:
 		node.unit = unit
 	case ^Dynamic_Call_Expr:
+		node.unit = unit
+	case ^Intrinsic_Call_Expr:
 		node.unit = unit
 	case ^Evaluate_Once:
 		set_unit(&node.expr, unit)
@@ -357,4 +364,10 @@ Dynamic_Call_Expr :: struct {
 	using _: _Expr_Header,
 	callee:  Expression,
 	args:    []Expression,
+}
+
+Intrinsic_Call_Expr :: struct {
+	using _:   _Expr_Header,
+	intrinsic: Identifier,
+	args:      []Expression,
 }

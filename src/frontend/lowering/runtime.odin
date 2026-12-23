@@ -8,6 +8,11 @@ import "../../common"
 import "../hir"
 import "../mir"
 
+@(rodata)
+RUNTIME_INTRINSICS := [?]struct {
+	from, to: common.Identifier,
+}{{"str_len", "raw_string_len"}}
+
 get_runtime_type :: proc(t: ^Translation_Context, name: common.Identifier) -> mir.Type {
 	#partial switch symbol in t.src.runtime_symbols[name] {
 	case ^hir.Struct_Type:
@@ -54,7 +59,7 @@ lower_as_runtime_call :: proc(
 	fn_name: common.Identifier,
 	args: ..mir.Operand,
 ) -> mir.Operand {
-	fn := get_runtime_func(fb.ctx, "raw_string_index")
+	fn := get_runtime_func(fb.ctx, fn_name)
 	dest, out := _new_tmp(fb, fn.ret.type)
 	_append_ops(fb, mir.Call{dest = dest, func = fn.id, args = slice.clone(args)})
 	return out

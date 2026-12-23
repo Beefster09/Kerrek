@@ -41,12 +41,23 @@ hir_to_mir :: proc(h: ^hir.Module) -> mir.Module {
 		// TODO
 	}
 
+	pre_entry: ^hir.Func_Definition
+	{
+		pe, pe_ok := h.runtime_symbols["_pre_entry"]
+		assert(pe_ok, "missing _pre_entry func in core::runtime")
+		pre_entry, pe_ok = pe.(^hir.Func_Definition)
+		assert(pe_ok, "core::runtime._pre_entry is not a function")
+	}
+
+	pre_entry_index := -1
 	entry_index := -1
 	for func in h.funcs {
 		free_all(context.temp_allocator)
 		append(&funcs, lower_func(&ctx, func))
 		if func == h.entry_point {
 			entry_index = len(funcs) - 1
+		} else if func == pre_entry {
+			pre_entry_index = len(funcs) - 1
 		}
 	}
 
@@ -58,6 +69,7 @@ hir_to_mir :: proc(h: ^hir.Module) -> mir.Module {
 		globals = vars[:],
 		functions = funcs[:],
 		entry = &funcs[entry_index],
+		pre_entry = &funcs[pre_entry_index],
 	}
 }
 
