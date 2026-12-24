@@ -909,6 +909,7 @@ _build_each_loop :: proc(
 			type = type,
 			unit = unit,
 		}
+		symbol.hir = var
 		return var
 	}
 
@@ -1054,6 +1055,7 @@ _build_each_loop :: proc(
 				return nil
 			}
 		}
+
 
 		counter, counter_ok := materialize_expression(
 			ts,

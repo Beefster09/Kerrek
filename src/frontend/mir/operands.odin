@@ -169,7 +169,7 @@ _gen2wri :: proc(x: Operand) -> Writable {
 	case Global_Var:
 		return x
 	case Parameter:
-		return Place{base = x}
+		panic("parameters are not writable")
 	case Place:
 		return x
 	}
@@ -188,7 +188,7 @@ _prim2wri :: proc(x: Primitive_Operand) -> Writable {
 	case Global_Var:
 		return x
 	case Parameter:
-		return Place{base = x}
+		panic("parameters are not writable")
 	}
 
 	unreachable()
@@ -235,7 +235,7 @@ _base2wri :: proc(x: Place_Base) -> Writable {
 	case Global_Var:
 		return x
 	case Parameter:
-		return Place{base = x}
+		panic("parameters are not writable")
 	}
 
 	unreachable()

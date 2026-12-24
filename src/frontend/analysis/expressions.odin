@@ -386,6 +386,12 @@ _eval_symbol :: proc(
 				"symbol '%s' should have already been processed",
 				symbol.name,
 			)
+			diag := diagnostics.emit(
+				.Incomplete_Resolution,
+				span,
+				"this symbol does not appear to be linked to a variable",
+			)
+			diagnostics.note(diag, "this may be a compiler bug")
 			return poison(ts, span)
 		}
 		expr := new(hir.Var_Expr, ts.output.allocator)
@@ -738,12 +744,80 @@ _eval_index_expr :: proc(
 
 		result = make([]hir.Index_Argument, num_dimensions, ts.output.allocator)
 
+		_build_arg :: proc(
+			ts: ^Translation_State,
+			expr: ast.Expression,
+			scope: resolver.Scope,
+		) -> (
+			hir.Expression,
+			bool,
+		) {
+			switch result in evaluate(ts, expr, scope) {
+			case Comptime_Value:
+				if is_integer(result.type) {
+					value, ok := materialize_value(
+						ts,
+						result,
+						ast.span(expr),
+						hir.Primitive_Type.Int,
+					)
+					if !ok {
+						return poison(ts, ast.span(expr)), false
+					}
+					return ensure_is_type(ts, value, hir.Primitive_Type.Int)
+				}
+				diag := diagnostics.emit(
+					.Argument_Type_Mismatch,
+					ast.span(expr),
+					"expected this expression to have an integer type",
+				)
+				diagnostics.note(
+					diag,
+					"this evaluated to %v with type %s",
+					reflect.get_union_variant(result.value),
+					result.type,
+				)
+			case hir.Expression:
+				type, _, ok := hir.type_and_unit(result)
+				if is_integer(type) {
+					return ensure_is_type(ts, result, hir.Primitive_Type.Int)
+				}
+
+				diag := diagnostics.emit(
+					.Argument_Type_Mismatch,
+					ast.span(expr),
+					"expected this expression to have an integer type",
+				)
+				diagnostics.note(diag, "this expression has type %s", type)
+			case ^resolver.Import:
+				diagnostics.emit(
+					.Symbol_Not_Value,
+					ast.span(expr),
+					"imports are not valid as indexes",
+				)
+			case ^resolver.Builtin:
+				diagnostics.emit(
+					.Symbol_Not_Value,
+					ast.span(expr),
+					"%ss are not valid as indexes",
+					result.kind,
+				)
+			case Placeholder:
+				diagnostics.emit(
+					.Symbol_Not_Value,
+					ast.span(expr),
+					"_ cannot be used where a concrete value is required",
+				)
+			}
+
+			return nil, false
+		}
+
 		dest_idx := 0
 		for src_arg_raw, src_idx in src {
 			switch src_arg in src_arg_raw {
 			case ast.Expression:
-				// FIXME: this should permit all integer types via implicit conversion
-				arg, ok := build_expr(ts, src_arg, scope, hir.Primitive_Type.Int)
+				arg, ok := _build_arg(ts, src_arg, scope)
 				all_ok &&= ok
 				result[dest_idx] = arg
 				dest_idx += 1
@@ -754,17 +828,17 @@ _eval_index_expr :: proc(
 
 				ok: bool
 				if src_arg.start != nil {
-					arg.start, ok = build_expr(ts, src_arg.start, scope, hir.Primitive_Type.Int)
+					arg.start, ok = _build_arg(ts, src_arg.start, scope)
 					all_ok &&= ok
 				}
 
 				if src_arg.end != nil {
-					arg.end, ok = build_expr(ts, src_arg.end, scope, hir.Primitive_Type.Int)
+					arg.end, ok = _build_arg(ts, src_arg.end, scope)
 					all_ok &&= ok
 				}
 
 				if src_arg.step != nil {
-					arg.step, ok = build_expr(ts, src_arg.step, scope, hir.Primitive_Type.Int)
+					arg.step, ok = _build_arg(ts, src_arg.step, scope)
 					all_ok &&= ok
 				} else {
 					arg.step = materialize_primitive(ts, 1, src_arg.span)

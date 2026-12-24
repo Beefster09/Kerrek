@@ -358,70 +358,6 @@ _build_parametric_builtin_type :: proc(
 	fmt.panicf("Builtin parametric type '%s' not implemented", builtin.name)
 }
 
-_eval_cast :: proc(
-	ts: ^Translation_State,
-	new_type: hir.Type,
-	operand: Eval_Result,
-	full_span, value_span: common.Span,
-	kind: hir.Cast_Kind = .Conversion,
-) -> hir.Expression {
-	#partial switch value in operand {
-	case Comptime_Value:
-		return materialize_value(ts, value, value_span, new_type) or_else poison(ts, full_span)
-	case hir.Expression:
-		old_type, unit, _ := hir.type_and_unit(value)
-
-		switch kind {
-		case .Conversion:
-			if is_pointer(old_type) {
-				diag := diagnostics.emit(
-					.Invalid_Cast,
-					full_span,
-					"pointers cannot be cast this way",
-				)
-				diagnostics.note(
-					diag,
-					"casting a pointer is an unsafe operation. use core::unsafe.ptr_cast() if needed",
-					label = "warning",
-					disposition = .Negative,
-				)
-				return poison(ts, full_span)
-			}
-
-			if !can_explicitly_convert(old_type, new_type) {
-				diagnostics.emit(
-					.Invalid_Cast,
-					full_span,
-					"cannot convert %s to %s",
-					old_type,
-					new_type,
-				)
-				return poison(ts, full_span)
-			}
-		case .Transmute:
-		// bits.cast or unsafe.transmute should have already checked sizes and other key properties
-		case .Pointer:
-		// unsafe.ptr_cast already checked types, so nothing to do here
-		}
-
-		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
-		cast_expr^ = {
-			span = full_span,
-			expr = value,
-			to   = new_type,
-			type = new_type,
-			unit = unit,
-			kind = kind,
-		}
-		return cast_expr
-
-	case:
-		fmt.panicf("you should not call _eval_cast on a %T", reflect.get_union_variant(value))
-	}
-
-	unreachable()
-}
-
 underlying_type :: proc {
 	_realized_underlying_type,
 	_comptime_underlying_type,
@@ -544,7 +480,7 @@ _realized_types_equal :: proc(a, b: hir.Type) -> bool {
 size_of_type :: proc(type: hir.Type) -> int {
 	switch concrete in type {
 	case hir.Primitive_Type:
-		return PRIMITIVE_TYPE_METADATA[concrete].size_bytes
+		return PRIMITIVE_SIZES[concrete]
 	case hir.Fixed_Decimal:
 		if concrete.magnitude < common.INT64_DECIMAL_MAX_MAGNITUDE {
 			return 8

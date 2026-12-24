@@ -38,7 +38,24 @@ hir_to_mir :: proc(h: ^hir.Module) -> mir.Module {
 
 	for var in h.variables {
 		free_all(context.temp_allocator)
-		// TODO
+		type := lower_type(&ctx, var.type)
+		append(
+			&vars,
+			{
+				span = var.span,
+				id = mir.Global_Var_ID(var.id),
+				name = var.name.id,
+				type = type,
+				flags = var.flags,
+			},
+		)
+		if .Foreign not_in var.flags {
+			if const_value, is_const := var.expr.(^hir.Const_Expr); is_const {
+				if _, is_zero := const_value.value.(hir.Zero_Of); !is_zero {
+					panic("TODO: nonzero variable initialization")
+				}
+			}
+		}
 	}
 
 	pre_entry: ^hir.Func_Definition

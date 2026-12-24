@@ -152,9 +152,10 @@ Constant :: struct {
 }
 
 Global_Variable :: struct {
-	using header: _Symbol_Header,
-	ast:          ^ast.Global_Variable,
-	hir:          ^hir.Global_Variable,
+	using header:  _Symbol_Header,
+	ast:           ^ast.Global_Variable,
+	hir:           ^hir.Global_Variable,
+	foreign_block: ^ast_pkg.Foreign_Block,
 }
 
 Local_Variable :: struct {

@@ -441,6 +441,13 @@ _add_global_symbol :: proc(res: ^Resolver, file: ^File, decl: ast.Top_Level_Decl
 				symbol.abi_id = node.abi_id
 			}
 		}
+
+		for var in node.variables {
+			symbol := _real_add_symbol(res, file, var, Global_Variable)
+			if symbol != nil {
+				symbol.foreign_block = node
+			}
+		}
 	}
 }
 

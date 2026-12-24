@@ -2,6 +2,7 @@ package c_backend
 
 import "core:fmt"
 import "core:io"
+import "core:slice"
 import "core:strings"
 
 import "../../common"
@@ -14,11 +15,11 @@ _write_functions :: proc(b: ^Backend, module: ^mir.Module) {
 	}
 	io.write_string(b.w, "\n")
 	for &func in module.functions {
-		_define_func(b, &func)
+		_define_func(b, module, &func)
 	}
 }
 
-_define_func :: proc(b: ^Backend, func: ^mir.Function) {
+_define_func :: proc(b: ^Backend, module: ^mir.Module, func: ^mir.Function) {
 	fmt.wprintfln(b.w, "// %s(...)", func.name)
 	_write_func_signature(b, func)
 	io.write_string(b.w, " {\n")
@@ -33,7 +34,7 @@ _define_func :: proc(b: ^Backend, func: ^mir.Function) {
 		fmt.wprintf(b.w, "b%d:\n", block.id)
 
 		for op in block.ops {
-			_translate_instruction(b, func, op)
+			_translate_instruction(b, module, func, op)
 		}
 
 		_translate_terminator(b, block.end)
@@ -69,12 +70,17 @@ _write_func_signature :: proc(b: ^Backend, func: ^mir.Function) {
 	_declare(b.w, func.ret, strings.to_string(sb))
 }
 
-_translate_instruction :: proc(b: ^Backend, func: ^mir.Function, instruction: mir.Instruction) {
+_translate_instruction :: proc(
+	b: ^Backend,
+	module: ^mir.Module,
+	func: ^mir.Function,
+	instruction: mir.Instruction,
+) {
 	io.write_string(b.w, "\t")
 	switch op in instruction {
 	case mir.Set:
 		assert(op.dest != nil)
-		if _is_trivially_assignable(func, op.dest) {
+		if _is_trivially_assignable(module, func, op.dest) {
 			_write_writable(b.w, op.dest)
 			io.write_string(b.w, " = ")
 			_write_operand(b.w, op.value)
@@ -300,7 +306,11 @@ _translate_terminator :: proc(b: ^Backend, end: mir.Terminator) {
 	io.write_string(b.w, ";\n")
 }
 
-_is_trivially_assignable :: proc(func: ^mir.Function, writable: mir.Writable) -> bool {
+_is_trivially_assignable :: proc(
+	module: ^mir.Module,
+	func: ^mir.Function,
+	writable: mir.Writable,
+) -> bool {
 	type_is_assignable :: proc(type: mir.Type) -> bool {
 		switch t in type {
 		case mir.Primitive_Type:
@@ -324,7 +334,11 @@ _is_trivially_assignable :: proc(func: ^mir.Function, writable: mir.Writable) ->
 	case mir.Local_Var:
 		return type_is_assignable(func.locals[d.id].type)
 	case mir.Global_Var:
-		panic("TODO: globals")
+		for var in module.globals {
+			if var.id == d.id {
+				return type_is_assignable(var.type)
+			}
+		}
 	case mir.Place:
 		return true // TEMP: probably wrong
 	}

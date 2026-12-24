@@ -24,16 +24,18 @@ materialize_value :: proc(
 ) {
 	_fail :: proc(
 		ts: ^Translation_State,
+		value: any,
 		real_type: hir.Type,
 		span: common.Span,
 	) -> (
 		hir.Expression,
 		bool,
 	) {
-		diagnostics.emit(
+		diag := diagnostics.emit(
 			.Cannot_Materialize_Value,
 			span,
-			"this value cannot be represented as %s",
+			"%v cannot be represented as %s",
+			value,
 			real_type,
 		)
 		return poison(ts, span), false
@@ -112,7 +114,7 @@ materialize_value :: proc(
 		}
 
 		if !ok {
-			return _fail(ts, real_type, span)
+			return _fail(ts, v, real_type, span)
 		}
 
 	case string:
@@ -120,21 +122,21 @@ materialize_value :: proc(
 
 	case rune:
 		if !_type_implicitly_converts(real_type, value.type) {
-			return _fail(ts, real_type, span)
+			return _fail(ts, v, real_type, span)
 		}
 		prim, ok := underlying_type(real_type).(hir.Primitive_Type)
 		if !ok {
-			return _fail(ts, real_type, span)
+			return _fail(ts, v, real_type, span)
 		}
 		#partial switch prim {
 		case .Rune:
 			if v < 0 || v > 0x10_ffff {
-				return _fail(ts, real_type, span)
+				return _fail(ts, v, real_type, span)
 			}
 			real_value = u32(v)
 		case .Byte:
 			if v < 0 || v > 0xff {
-				return _fail(ts, real_type, span)
+				return _fail(ts, v, real_type, span)
 			}
 			real_value = u8(v)
 		case:

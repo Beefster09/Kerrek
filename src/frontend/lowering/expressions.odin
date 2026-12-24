@@ -32,6 +32,8 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		#partial switch referenced in node.references {
 		case ^hir.Local_Variable:
 			return fb.vars_by_sym_id[referenced.id]
+		case ^hir.Global_Variable:
+			return mir.Global_Var{mir.Global_Var_ID(referenced.id)}
 		case ^hir.Formal_Parameter:
 			return fb.params_by_sym_id[referenced.id]
 		}
@@ -128,9 +130,9 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 
 		coll_type, _, _ := hir.type_and_unit(node.collection)
 
-		switch ctype in analysis.underlying_type(coll_type) {
+		switch concrete in analysis.underlying_type(coll_type) {
 		case hir.Primitive_Type:
-			if ctype == .String {
+			if concrete == .String {
 				switch arg in node.args[0] {
 				case hir.Expression:
 					return lower_as_runtime_call(
@@ -167,7 +169,44 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			}
 
 		case ^hir.Dynamic_Array_Type:
+			switch arg in node.args[0] {
+			case hir.Expression:
+				idx := _lower_expression(fb, arg)
+				return lower_as_runtime_call(
+					fb,
+					"raw_dynarray_index",
+					collection,
+					idx,
+					mir.Constant(u64(analysis.size_of_type(concrete.elem))),
+				)
+			case ^hir.Index_Slice:
+				start := _lower_expression(fb, arg.start)
+				end := _lower_expression(fb, arg.end)
+				by := _lower_expression(fb, arg.step)
+				return lower_as_runtime_call(
+					fb,
+					"raw_dynarray_slice",
+					collection,
+					start,
+					end,
+					by,
+					mir.Constant(u64(analysis.size_of_type(concrete.elem))),
+				)
+			}
+
 		case ^hir.View_Type:
+			assert(concrete.dimensions == 1, "multidimensional views not yet supported")
+			switch arg in node.args[0] {
+			case hir.Expression:
+				idx := _lower_expression(fb, arg)
+				return lower_as_runtime_call(fb, "raw_view1_index", collection, idx)
+			case ^hir.Index_Slice:
+				start := _lower_expression(fb, arg.start)
+				end := _lower_expression(fb, arg.end)
+				by := _lower_expression(fb, arg.step)
+				return lower_as_runtime_call(fb, "raw_view1_slice", collection, start, end, by)
+			}
+
 		case ^hir.Map_Type:
 
 		case hir.Fixed_Decimal,
@@ -182,6 +221,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 		     ^hir.Func_Type:
 			fmt.panicf("cannot take an index of %s", coll_type)
 		}
+		fmt.panicf("TODO: lowering index of %s", coll_type)
 
 	case ^hir.Enum_Value:
 	case ^hir.Move_Expr:

@@ -255,6 +255,36 @@ PRIMITIVE_TYPE_METADATA := [hir.Primitive_Type]struct #all_or_none {
 	},
 }
 
+/* the actual sizes of the primitive types
+ * The main metadata table has some -1 sizes to indicate they could potentially
+ * be implementation-dependent at some point in the future
+ */
+@(rodata)
+PRIMITIVE_SIZES := [hir.Primitive_Type]int {
+	.Int        = 8,
+	.Int128     = 16,
+	.Int64      = 8,
+	.Int32      = 4,
+	.Int16      = 2,
+	.Int8       = 1,
+	.UInt128    = 16,
+	.UInt64     = 8,
+	.UInt32     = 4,
+	.UInt16     = 2,
+	.UInt8      = 1,
+	.Real64     = 8,
+	.Real32     = 4,
+	.Real16     = 2,
+	.Boolean    = 1,
+	.String     = 16,
+	.Rune       = 4,
+	.Byte       = 1,
+	.TypeID     = 8,
+	.AnyDecimal = 24, // FIXME? might possibly be 32, depending on padding/alignment
+	.Any        = 16, // internally is RawPtr + TypeID
+	.RawPtr     = 8,
+}
+
 
 Explicit_Conversion_Group :: enum {
 	Unconvertible,

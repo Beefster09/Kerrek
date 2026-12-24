@@ -1,8 +1,12 @@
 package analysis
 
+import "core:fmt"
+import "core:reflect"
 import "core:slice"
 
+import "../../common"
 import "../../util"
+import "../diagnostics"
 import "../hir"
 import "../resolver"
 
@@ -116,6 +120,108 @@ can_explicitly_convert :: proc(old, new: hir.Type) -> bool {
 		}
 	}
 	return false
+}
+
+ensure_is_type :: proc(
+	ts: ^Translation_State,
+	expr: hir.Expression,
+	target: hir.Type,
+) -> (
+	hir.Expression,
+	bool,
+) {
+	type, unit, ok := hir.type_and_unit(expr)
+
+	if !ok {
+		if _, is_poison := expr.(^hir.Poison); is_poison {
+			return expr, false
+		}
+		return poison(ts, hir.span(expr)), false
+	}
+
+	if types_equal(type, target) {
+		return expr, true
+	}
+
+	if !can_explicitly_convert(type, target) {
+		diagnostics.emit(.Invalid_Cast, hir.span(expr), "cannot convert %s to %s", type, target)
+		return poison(ts, hir.span(expr)), false
+	}
+
+	cast_expr := new(hir.Cast_Expr, ts.output.allocator)
+	cast_expr^ = {
+		span = hir.span(expr),
+		expr = expr,
+		to   = target,
+		type = target,
+		unit = unit,
+		kind = .Conversion,
+	}
+	return cast_expr, true
+}
+
+_eval_cast :: proc(
+	ts: ^Translation_State,
+	new_type: hir.Type,
+	operand: Eval_Result,
+	full_span, value_span: common.Span,
+	kind: hir.Cast_Kind = .Conversion,
+) -> hir.Expression {
+	#partial switch value in operand {
+	case Comptime_Value:
+		return materialize_value(ts, value, value_span, new_type) or_else poison(ts, full_span)
+	case hir.Expression:
+		old_type, unit, _ := hir.type_and_unit(value)
+
+		switch kind {
+		case .Conversion:
+			if is_pointer(old_type) {
+				diag := diagnostics.emit(
+					.Invalid_Cast,
+					full_span,
+					"pointers cannot be cast this way",
+				)
+				diagnostics.note(
+					diag,
+					"casting a pointer is an unsafe operation. use core::unsafe.ptr_cast() if needed",
+					label = "warning",
+					disposition = .Negative,
+				)
+				return poison(ts, full_span)
+			}
+
+			if !can_explicitly_convert(old_type, new_type) {
+				diagnostics.emit(
+					.Invalid_Cast,
+					full_span,
+					"cannot convert %s to %s",
+					old_type,
+					new_type,
+				)
+				return poison(ts, full_span)
+			}
+		case .Transmute:
+		// bits.cast or unsafe.transmute should have already checked sizes and other key properties
+		case .Pointer:
+		// unsafe.ptr_cast already checked types, so nothing to do here
+		}
+
+		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
+		cast_expr^ = {
+			span = full_span,
+			expr = value,
+			to   = new_type,
+			type = new_type,
+			unit = unit,
+			kind = kind,
+		}
+		return cast_expr
+
+	case:
+		fmt.panicf("you should not call _eval_cast on a %T", reflect.get_union_variant(value))
+	}
+
+	unreachable()
 }
 
 _type_implicitly_converts :: proc(dest: Comptime_Type, src: Comptime_Type) -> bool {

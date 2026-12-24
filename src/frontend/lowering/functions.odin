@@ -1,6 +1,7 @@
 package lowering
 
 import "core:fmt"
+import "core:log"
 import "core:slice"
 
 import "../../common"
@@ -339,7 +340,24 @@ _lower_loop :: proc(fb: ^Func_Builder, loop: ^hir.Loop) -> (after_block: mir.Blo
 }
 
 _lower_assign :: proc(fb: ^Func_Builder, stmt: ^hir.Assign_Statement) {
-	dest := mir.as_writable_operand(_lower_expression(fb, stmt.dest))
+	dest_ro := _lower_expression(fb, stmt.dest)
+	dest: mir.Writable
+	switch x in dest_ro {
+	case mir.Constant:
+		panic("cannot convert Constant to address operand")
+	case mir.Temp:
+		log.errorf("wtf? found a raw temporary in the lhs of an assignment")
+		type, _, ok := hir.type_and_unit(stmt.expr)
+		dest, _ = _new_tmp(fb, type)
+	case mir.Local_Var:
+		dest = x
+	case mir.Global_Var:
+		dest = x
+	case mir.Parameter:
+		panic("parameters are not writable")
+	case mir.Place:
+		dest = x
+	}
 
 	if analysis.is_static_zero(stmt.expr) {
 		_append_ops(fb, mir.Clear{dest = dest})

@@ -143,6 +143,9 @@ ensure_toplevel_symbol_processed :: proc(
 			return .Malformed
 		}
 		symbol.hir = variable
+		if symbol.foreign_block != nil {
+			variable.flags += {.Foreign}
+		}
 		append(&ts.hir_items.variables, variable)
 
 	case ^resolver.Base_Unit:

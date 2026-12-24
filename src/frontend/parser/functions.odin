@@ -166,13 +166,30 @@ _foreign_block :: proc(ps: ^Parser_State) -> ^ast.Foreign_Block {
 	_just_match(ps, Punctuation.LCurly)
 
 	funcs := make([dynamic]^ast.Func_Signature)
+	vars := make([dynamic]^ast.Global_Variable)
 
 	for !_would_match(ps, Punctuation.RCurly) {
-		fs := _func_signature(ps)
-		if fs != nil && _end_of_statement(ps) {
-			append(&funcs, fs)
-		} else {
+		tok := _peek(ps) or_else {}
+		switch tok.what {
+		case Keyword.Func:
+			fs := _func_signature(ps)
+			if fs != nil && _end_of_statement(ps) {
+				append(&funcs, fs)
+			} else {
+				_attempt_recovery(ps)
+			}
+		case Keyword.Let:
+			var := _const_or_var(ps, ast.Global_Variable)
+			if var != nil && _end_of_statement(ps) {
+				append(&vars, var)
+			} else {
+				_attempt_recovery(ps)
+			}
+		case Punctuation.At:
+			panic("TODO: annotations in foreign blocks")
+		case:
 			_attempt_recovery(ps)
+			return nil
 		}
 	}
 
@@ -189,6 +206,7 @@ _foreign_block :: proc(ps: ^Parser_State) -> ^ast.Foreign_Block {
 		span      = common.merge_spans(start[0].span, rb[0].span),
 		abi_id    = common.Identifier(abi_id),
 		functions = funcs[:],
+		variables = vars[:],
 	}
 	return foreign_block
 }

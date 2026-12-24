@@ -33,10 +33,11 @@ Block :: struct {
 
 Global_Var_ID :: distinct int
 Global_Var_Def :: struct {
-	span: common.Span,
-	id:   Global_Var_ID,
-	name: common.Identifier,
-	type: Type,
+	span:  common.Span,
+	id:    Global_Var_ID,
+	name:  common.Identifier,
+	type:  Type,
+	flags: hir.Global_Variable_Flags,
 }
 
 Local_Var_Index :: distinct int

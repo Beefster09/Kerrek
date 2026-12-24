@@ -91,7 +91,12 @@ Global_Variable :: struct {
 	type:        Type,
 	unit:        Realized_Unit,
 	expr:        Expression,
+	flags:       Global_Variable_Flags,
 	annotations: []^Annotation,
+}
+Global_Variable_Flags :: bit_set[Global_Variable_Flag]
+Global_Variable_Flag :: enum {
+	Foreign,
 }
 
 Fact :: struct {
