@@ -70,7 +70,7 @@ Type_Expression :: union {
 	^Type_With_Tags,
 }
 
-type_span :: proc(type: Type_Expression) -> Span {
+type_span :: proc "contextless" (type: Type_Expression) -> Span {
 	switch type in type {
 	case ^Simple_Type:
 		return type.span

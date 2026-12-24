@@ -629,47 +629,4 @@ symbol_span :: proc(named: Symbol) -> (common.Span, bool) {
 	return {}, false
 }
 
-expression_span :: proc(expr: ast.Expression) -> common.Span {
-	switch node in expr {
-	case ^ast.Name_Expr:
-		return node.span
-	case ^ast.Field_Access_Expr:
-		return node.span
-	case ^ast.Placeholder_Expr:
-		return node.span
-	case ^ast.Scalar_Literal_Expr:
-		return node.span
-	case ^ast.Simple_Literal_Expr:
-		return node.span
-	case ^ast.Typed_Zero_Expr:
-		return node.span
-	case ^ast.Implicit_Enum_Expr:
-		return node.span
-	case ^ast.Move_Expr:
-		return node.span
-	case ^ast.Binop_Expr:
-		return node.span
-	case ^ast.Unary_Expr:
-		return node.span
-	case ^ast.Address_Of_Expr:
-		return node.span
-	case ^ast.Dereference_Expr:
-		return node.span
-	case ^ast.Cast_Expr:
-		return node.span
-	case ^ast.Unit_Conversion_Expr:
-		return node.span
-	case ^ast.Unit_Reinterpret_Expr:
-		return node.span
-	case ^ast.Index_Expr:
-		return node.span
-	case ^ast.Callish_Expr:
-		return node.span
-	case ^ast.Type_Expr_Expr:
-		return node.span
-	case ^ast.Unit_Expr:
-		return node.span
-	case:
-		return {}
-	}
-}
+expression_span :: ast.expression_span

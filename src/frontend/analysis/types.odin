@@ -365,7 +365,7 @@ _eval_cast :: proc(
 	full_span, value_span: common.Span,
 	kind: hir.Cast_Kind = .Conversion,
 ) -> hir.Expression {
-	switch value in operand {
+	#partial switch value in operand {
 	case Comptime_Value:
 		return materialize_value(ts, value, value_span, new_type) or_else poison(ts, full_span)
 	case hir.Expression:
@@ -399,7 +399,7 @@ _eval_cast :: proc(
 				return poison(ts, full_span)
 			}
 		case .Transmute:
-		// TODO: check size
+		// bits.cast or unsafe.transmute should have already checked sizes and other key properties
 		case .Pointer:
 		// unsafe.ptr_cast already checked types, so nothing to do here
 		}
@@ -414,10 +414,12 @@ _eval_cast :: proc(
 			kind = kind,
 		}
 		return cast_expr
-	case ^resolver.Import, ^resolver.Builtin, Placeholder:
+
+	case:
 		fmt.panicf("you should not call _eval_cast on a %T", reflect.get_union_variant(value))
 	}
-	return poison(ts, full_span)
+
+	unreachable()
 }
 
 underlying_type :: proc {
@@ -549,10 +551,7 @@ size_of_type :: proc(type: hir.Type) -> int {
 		} else if concrete.magnitude < common.INT128_DECIMAL_MAX_MAGNITUDE {
 			return 16
 		} else {
-			fmt.panicf(
-				"decimal type with magnitude = %f is too big, and thus has no size",
-				concrete.magnitude,
-			)
+			fmt.panicf("decimal type with magnitude = %f is too big", concrete.magnitude)
 		}
 	case ^hir.Struct_Type:
 	case ^hir.Enum_Type:

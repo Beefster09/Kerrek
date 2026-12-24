@@ -81,5 +81,6 @@ Foreign_Block :: struct {
 	span:        Span,
 	abi_id:      common.Identifier,
 	functions:   []^Func_Signature,
+	variables:   []^Global_Variable,
 	annotations: []^Annotation,
 }

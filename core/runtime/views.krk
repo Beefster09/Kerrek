@@ -9,7 +9,7 @@ struct RawView1 {
 
 \\ TODO: RawView(N: Int)
 
-func raw_view1_create(count: UInt64, elem_size: UInt64) -> RawView1 {
+func raw_view1_create_owned(count: UInt64, elem_size: UInt64) -> RawView1 {
 	let result: RawView1 = ...;
 	result.data = clib.calloc(count, elem_size);
 	result.size = count;
@@ -17,7 +17,7 @@ func raw_view1_create(count: UInt64, elem_size: UInt64) -> RawView1 {
 	return result;
 }
 
-func raw_view1_destroy(slice: RawView1) {
+func raw_view1_destroy_owned(slice: RawView1) {
 	clib.free(slice.data);
 }
 

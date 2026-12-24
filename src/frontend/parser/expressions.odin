@@ -112,8 +112,27 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			name = _name(ident),
 		}
 		atom = name_expr
+	} else if _would_match_any(
+		ps,
+		Keyword.Owned,
+		Keyword.Shared,
+		Keyword.Weak,
+		Punctuation.Caret,
+		Punctuation.LSquare,
+		Punctuation.Question,
+	) {
+		type := _type_expr(ps)
+		if type == nil {
+			_error_here(ps, "incomplete type")
+			return nil
+		}
+		atom = type
 	} else {
 		atom = _literal_expr(ps)
+	}
+
+	if atom == nil {
+		return nil
 	}
 
 	suffixes: for {
@@ -259,13 +278,13 @@ _expr_list :: proc(ps: ^Parser_State, end: union {
 	return exprs[:], true
 }
 
+
 _index_argument :: proc(ps: ^Parser_State) -> ast.Index_Argument {
 	if m, ok := _match(ps, Punctuation.Star); ok {
 		spread := new(ast.Dimension_Spread)
 		spread.span = m[0].span
 		return spread
 	}
-
 
 	start, end, step: ast.Expression
 	is_slice := false
@@ -581,10 +600,10 @@ _set_expression_span :: proc "contextless" (expr: ast.Expression, span: ast.Span
 		node.span = span
 	case ^ast.Callish_Expr:
 		node.span = span
-	case ^ast.Type_Expr_Expr:
-		node.span = span
 	case ^ast.Unit_Expr:
 		node.span = span
+	case ast.Type_Expression:
+		_set_type_span(node, span)
 	case nil:
 	}
 }

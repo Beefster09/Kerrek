@@ -22,8 +22,8 @@ Expression :: union {
 	^Unit_Reinterpret_Expr,
 	^Index_Expr,
 	^Callish_Expr,
-	^Type_Expr_Expr,
 	^Unit_Expr,
+	Type_Expression,
 }
 
 Name_Expr :: struct {
@@ -140,11 +140,6 @@ Callish_Expr :: struct {
 	args:   []Argument,
 }
 
-Type_Expr_Expr :: struct {
-	span: Span,
-	type: ^Type_Expression,
-}
-
 Unit_Expr :: struct {
 	span: Span,
 	unit: ^Compound_Unit,
@@ -187,10 +182,10 @@ expression_span :: proc "contextless" (expr: Expression) -> Span {
 		return expr.span
 	case ^Callish_Expr:
 		return expr.span
-	case ^Type_Expr_Expr:
-		return expr.span
 	case ^Unit_Expr:
 		return expr.span
+	case Type_Expression:
+		return type_span(expr)
 	}
 
 	return {}

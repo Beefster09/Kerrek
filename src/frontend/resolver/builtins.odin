@@ -11,6 +11,7 @@ Builtin :: struct {
 }
 
 Builtin_ID :: enum {
+	// prelude types
 	Int = 1,
 	Int128,
 	Int64,
@@ -33,12 +34,19 @@ Builtin_ID :: enum {
 	AnyDecimal,
 	TypeID,
 	Any,
+	// annotations
 	Anno_Doc,
 	Anno_Backing,
 	Anno_Deprecated,
 	Anno_Pure,
 	Anno_Layout,
 	Anno_Diverges,
+	// functions
+	Type_Size, // the size of any given type, or a value's type
+	New,
+	Make,
+	Clone,
+	Deep_Clone,
 	Abs, // produces an expression that turns negative values positive
 	Min, // produces an expression that selects the smallest argument
 	Max, // produces an expression that selects the largest argument
@@ -46,7 +54,7 @@ Builtin_ID :: enum {
 	Cap, // dynamic array capacity
 	Shape, // shape of any array, expressed as a fixed array
 	Count, // total number of indexable elements of any collection
-	Type_Size, // the size of any given type, or a value's type
+	// bits
 	Bit_And,
 	Bit_Or,
 	Bit_Xor,
@@ -63,14 +71,12 @@ Builtin_ID :: enum {
 	Bit_Count_Leading_Zeros,
 	Bit_Count_Trailing_Zeros,
 	Bit_Reverse,
+	// unsafe
 	RawPtr,
 	Pointer,
 	PtrAdd,
 	PtrCast,
 	Transmute,
-	C_stdout,
-	C_stderr,
-	C_stdin,
 }
 
 Builtin_Kind :: enum {
@@ -88,7 +94,6 @@ Builtin_Namespace :: enum {
 	Bits,
 	RTTI,
 	SIMD,
-	CLib,
 }
 NOT_A_BUILTIN :: Builtin_Namespace(-1)
 
@@ -102,7 +107,6 @@ BUILTIN_NAMESPACE_PACKAGES := [Builtin_Namespace]struct {
 	.Bits    = {"bits", "bits"},
 	.RTTI    = {"rtti", "rtti"},
 	.SIMD    = {"simd", "simd"},
-	.CLib    = {"bootstrap/clib", "clib"},
 }
 
 // Builtin symbol IDs are assigned from declaration order by initialize. This
@@ -143,6 +147,11 @@ BUILTINS := [Builtin_ID]Builtin {
 	.Anno_Diverges = {name = "diverges", kind = .Annotation},
 
 	// Functions
+	.Type_Size = {name = "sizeof", kind = .Callable},
+	.New = {name = "new", kind = .Callable},
+	.Make = {name = "make", kind = .Callable},
+	.Clone = {name = "clone", kind = .Callable},
+	.Deep_Clone = {name = "deep_clone", kind = .Callable},
 	.Abs = {name = "abs", kind = .Callable},
 	.Min = {name = "min", kind = .Callable},
 	.Max = {name = "max", kind = .Callable},
@@ -150,7 +159,6 @@ BUILTINS := [Builtin_ID]Builtin {
 	.Cap = {name = "cap", kind = .Callable},
 	.Shape = {name = "shape", kind = .Callable},
 	.Count = {name = "count", kind = .Callable},
-	.Type_Size = {name = "sizeof", kind = .Callable},
 
 	// = core::unsafe =
 	.RawPtr = {namespace = .Unsafe, name = "RawPtr", kind = .Primitive_Type},
@@ -180,11 +188,6 @@ BUILTINS := [Builtin_ID]Builtin {
 		kind = .Callable,
 	},
 	.Bit_Reverse = {namespace = .Bits, name = "reverse", kind = .Callable},
-
-	// = clib =
-	.C_stdout = {namespace = .CLib, name = "stdout", kind = .Variable},
-	.C_stderr = {namespace = .CLib, name = "stderr", kind = .Variable},
-	.C_stdin = {namespace = .CLib, name = "stdin", kind = .Variable},
 }
 @(rodata)
 BUILTIN_ALIASES := [?]struct {
@@ -202,6 +205,8 @@ BUILTIN_ALIASES := [?]struct {
 	{.Bits, "shift_right", .Bit_Shift_Right},
 	{.Bits, "rotate_left", .Bit_Rotate_Left},
 	{.Bits, "rotate_right", .Bit_Rotate_Right},
+	{.Bits, "rol", .Bit_Rotate_Left},
+	{.Bits, "ror", .Bit_Rotate_Right},
 	{.Bits, "popcount", .Bit_Count_Ones},
 	{.Bits, "popcnt", .Bit_Count_Ones},
 	{.Bits, "clz", .Bit_Count_Leading_Zeros},
@@ -227,6 +232,12 @@ initialize :: proc() {
 	}
 
 	for alias in BUILTIN_ALIASES {
+		fmt.assertf(
+			alias.name not_in _builtins[alias.namespace],
+			"duplicate %s builtin alias name %q",
+			alias.namespace,
+			alias.name,
+		)
 		_builtins[alias.namespace][alias.name] = &BUILTINS[alias.to]
 	}
 }

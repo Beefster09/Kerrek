@@ -407,7 +407,12 @@ _assign_stmt :: proc(
 				type_hint = lhs_type if lhs_type_ok else nil,
 			)
 
-			return _assign_common(ts, stmt.span, dest, value)
+			assign := _assign_common(ts, stmt.span, dest, value)
+			if assign != nil {
+				return assign
+			} else {
+				return nil
+			}
 		} else {
 			// is_writable_here already emitted diagnostics
 			return nil
@@ -416,7 +421,7 @@ _assign_stmt :: proc(
 	case Placeholder:
 		// ignore the result of the expression
 		expr, ok := build_expr(ts, stmt.expr, scope)
-		if !ok {
+		if !ok || expr == nil {
 			return nil
 		}
 		out := new(hir.Expr_Statement, ts.output.allocator)
@@ -503,11 +508,19 @@ _assign_common :: proc(
 	full_span: common.Span,
 	dest, value: hir.Expression,
 ) -> ^hir.Assign_Statement {
-	value := value
-	lhs_type, lhs_unit, lhs_type_ok := hir.type_and_unit(dest)
-	rhs_type, rhs_unit, rhs_type_ok := hir.type_and_unit(value)
+	{
+		_, dest_is_poison := dest.(^hir.Poison)
+		_, value_is_poison := value.(^hir.Poison)
+		if dest_is_poison || value_is_poison {
+			return nil
+		}
+	}
 
-	if !rhs_type_ok {
+	value := value
+	dest_type, dest_unit, dest_type_ok := hir.type_and_unit(dest)
+	value_type, value_unit, value_type_ok := hir.type_and_unit(value)
+
+	if !value_type_ok {
 		diagnostics.emit(
 			.Assignment_Arity_Mismatch,
 			hir.span(value),
@@ -516,28 +529,28 @@ _assign_common :: proc(
 		return nil
 	}
 
-	if !is_assignable_to(lhs_type, rhs_type) {
+	if !is_assignable_to(dest_type, value_type) {
 		diag := diagnostics.emit(
 			.Assignment_Type_Mismatch,
 			hir.span(value),
 			"this expression is not assignable to %s",
-			lhs_type,
+			dest_type,
 		)
-		diagnostics.note(diag, "the type of this expression is %s", rhs_type)
+		diagnostics.note(diag, "the type of this expression is %s", value_type)
 		return nil
 	}
 
 	// TODO: implicit unit scaling
 
-	if !types_equal(lhs_type, rhs_type) {
+	if !types_equal(dest_type, value_type) {
 		cast_expr := new(hir.Cast_Expr, ts.output.allocator)
 		cast_expr^ = {
 			span = hir.span(value),
 			expr = value,
 			kind = .Conversion,
-			to   = lhs_type,
-			type = lhs_type,
-			unit = lhs_unit,
+			to   = dest_type,
+			type = dest_type,
+			unit = dest_unit,
 		}
 		value = cast_expr
 	}

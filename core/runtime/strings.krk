@@ -7,12 +7,14 @@ const STRING_BORROWED = bits.shl(0, 62);
 const STRING_OWNED    = bits.shl(1, 62);
 const STRING_SHARED   = bits.shl(2, 62);
 const STRING_STATIC   = bits.shl(3, 62);
-const STRING_MASK     = bits.mask(0, 62);
+const STRING_LENGTH_MASK = bits.mask(0, 62);
 
 struct RawString {
 	data: unsafe.Pointer(Byte);
 	length: UInt64;
 }
+
+\\ TODO: ownership (RC preferred)
 
 
 func raw_string_index(str: RawString, idx: Int) -> Byte {
@@ -21,7 +23,7 @@ func raw_string_index(str: RawString, idx: Int) -> Byte {
 }
 
 func raw_string_len(str: RawString) -> Int {
-	return Int(bits.`and`(str.length, STRING_MASK));
+	return Int(bits.`and`(str.length, STRING_LENGTH_MASK));
 }
 
 func raw_string_slice(str: RawString, start: Int, end: Int, interval: Int) -> RawString {
@@ -50,6 +52,18 @@ func raw_string_slice(str: RawString, start: Int, end: Int, interval: Int) -> Ra
 		unsafe.ptr_add(result.data, new_idx)^ = unsafe.ptr_add(str.data, old_idx)^;
 	}
 
+	return result;
+}
+
+func raw_string_from_cstring(str: clib.CString) -> RawString {
+	let result: RawString = ...;
+	result.length = UInt64(clib.strlen(str));
+	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), clib.malloc(result.length));
+	_ = clib.memcpy(
+		unsafe.ptr_cast(unsafe.RawPtr, result.data),
+		unsafe.ptr_cast(unsafe.RawPtr, str),
+		result.length,
+	);
 	return result;
 }
 

@@ -226,6 +226,10 @@ evaluate :: proc(
 				"compile-time-known values cannot be dereferenced",
 			)
 		case hir.Expression:
+			if psn, is_poison := ptr.(^hir.Poison); is_poison {
+				psn.span = node.span
+				return hir.Expression(psn)
+			}
 			type, unit, ok := hir.type_and_unit(ptr)
 			if ptr_type, is_ptr := underlying_type(type).(^hir.Pointer_Type); is_ptr {
 				deref := new(hir.Dereference_Expr, ts.output.allocator)
@@ -344,10 +348,14 @@ evaluate :: proc(
 		return _eval_cast(ts, type, value, node.span, ast.span(node.expr))
 	case ^ast.Unit_Conversion_Expr:
 		return _not_implemented(ts, node)
-	case ^ast.Type_Expr_Expr:
-		return _not_implemented(ts, node)
 	case ^ast.Unit_Expr:
 		return _not_implemented(ts, node)
+	case ast.Type_Expression:
+		type, type_ok := build_type(ts, node, scope)
+		if !type_ok {
+			return hir.Expression(poison(ts, ast.span(node)))
+		}
+		return hir.Expression(type)
 	}
 
 	panic("unreachable")

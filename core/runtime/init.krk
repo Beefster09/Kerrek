@@ -5,8 +5,9 @@ let argv: [owned]String;
 
 func _pre_entry(entry_argc: Int32, entry_argv: unsafe.Pointer(clib.CString)) {
 	\\ argv = make([owned]String, entry_argc);
+	argv = unsafe.transmute([owned]String, raw_view1_create_owned(UInt64(argc), sizeof(String)))
 	loop i in 0 ..< entry_argc {
 		let arg = unsafe.ptr_add(entry_argv, sizeof(clib.CString) * i)^;
-		argv[i] = unsafe.transmute(String, rawstr_from_cstring(arg));
+		argv[i] = unsafe.transmute(String, raw_string_from_cstring(arg));
 	}
 }
