@@ -38,9 +38,9 @@ _write_types :: proc(b: ^Backend, module: ^mir.Module) {
 _forward_declare_type :: proc(b: ^Backend, type: mir.Type_Def) {
 	switch t in type {
 	case ^mir.Struct_Type:
-		fmt.wprintfln(b.w, "typedef struct s{0:d} krk_s{0:d};", t.id)
+		fmt.wprintfln(b.w, "typedef struct s{0:d} krk_s{0:d};", t.id, flush = false)
 	case ^mir.Union_Type:
-		fmt.wprintfln(b.w, "typedef union s{0:d} krk_u{0:d};", t.id)
+		fmt.wprintfln(b.w, "typedef union s{0:d} krk_u{0:d};", t.id, flush = false)
 	}
 }
 

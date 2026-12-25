@@ -25,9 +25,9 @@ _declare_base :: proc(w: io.Writer, type: mir.Type) {
 		io.write_string(w, C_PRIMITIVES[t])
 
 	case ^mir.Struct_Type:
-		fmt.wprintf(w, "krk_s%d", t.id)
+		fmt.wprintf(w, "krk_s%d", t.id, flush = false)
 	case ^mir.Union_Type:
-		fmt.wprintf(w, "krk_u%d", t.id)
+		fmt.wprintf(w, "krk_u%d", t.id, flush = false)
 	case ^mir.Array_Type:
 		_declare_base(w, t.elem)
 	case ^mir.Pointer_Type:
@@ -54,7 +54,7 @@ _declare_left :: proc(w: io.Writer, type: mir.Type) {
 _declare_right :: proc(w: io.Writer, type: mir.Type) {
 	#partial switch t in type {
 	case ^mir.Array_Type:
-		fmt.wprintf(w, "[%d]", t.size)
+		fmt.wprintf(w, "[%d]", t.size, flush = false)
 		_declare_right(w, t.elem)
 	case ^mir.Pointer_Type:
 		if _is_postfix_ctype(t.to) {

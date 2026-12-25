@@ -16,7 +16,7 @@ _write_globals :: proc(b: ^Backend, module: ^mir.Module) {
 				_declare(b.w, var.type, string(var.name))
 				io.write_string(b.w, ";\n")
 			}
-			fmt.wprintfln(b.w, "#define krk_global%d %s", var.id, var.name)
+			fmt.wprintfln(b.w, "#define krk_global%d %s", var.id, var.name, flush = false)
 		} else {
 			_declare(b.w, var.type, fmt.tprintf("krk_global%d", var.id))
 			io.write_string(b.w, ";\n")

@@ -89,8 +89,8 @@ output :: proc(b: ^Backend, module: ^mir.Module) -> iface.Error {
 	_write_types(b, module)
 	_write_globals(b, module)
 	_write_functions(b, module)
-	fmt.wprintfln(b.w, "#define KERREK_PRE_ENTRY kfn%d", module.pre_entry.id)
-	fmt.wprintfln(b.w, "#define KERREK_ENTRYPOINT kfn%d", module.entry.id)
+	fmt.wprintfln(b.w, "#define KERREK_PRE_ENTRY kfn%d", module.pre_entry.id, flush = false)
+	fmt.wprintfln(b.w, "#define KERREK_ENTRYPOINT kfn%d", module.entry.id, flush = false)
 	io.write(b.w, ENTRY)
 
 	return nil

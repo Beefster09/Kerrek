@@ -20,7 +20,7 @@ _write_functions :: proc(b: ^Backend, module: ^mir.Module) {
 }
 
 _define_func :: proc(b: ^Backend, module: ^mir.Module, func: ^mir.Function) {
-	fmt.wprintfln(b.w, "// %s(...)", func.name)
+	fmt.wprintfln(b.w, "// %s(...)", func.name, flush = false)
 	_write_func_signature(b, func)
 	io.write_string(b.w, " {\n")
 
@@ -31,7 +31,7 @@ _define_func :: proc(b: ^Backend, module: ^mir.Module, func: ^mir.Function) {
 	}
 
 	for block in func.blocks {
-		fmt.wprintf(b.w, "b%d:\n", block.id)
+		fmt.wprintf(b.w, "b%d:\n", block.id, flush = false)
 
 		for op in block.ops {
 			_translate_instruction(b, module, func, op)
@@ -224,9 +224,9 @@ _translate_instruction :: proc(
 		}
 		switch fn in op.func {
 		case common.Symbol_ID:
-			fmt.wprintf(b.w, "kfn%d(", fn)
+			fmt.wprintf(b.w, "kfn%d(", fn, flush = false)
 		case common.Identifier:
-			fmt.wprintf(b.w, "%s(", fn)
+			fmt.wprintf(b.w, "%s(", fn, flush = false)
 		}
 		for arg, i in op.args {
 			if i > 0 {
@@ -266,7 +266,7 @@ _translate_instruction :: proc(
 		}
 		io.write_string(b.w, ")")
 	case mir.Debug_Marker:
-		fmt.wprintf(b.w, "// %s", op.span)
+		fmt.wprintf(b.w, "// %s", op.span, flush = false)
 		return
 	}
 	io.write_string(b.w, ";\n")
@@ -276,23 +276,41 @@ _translate_terminator :: proc(b: ^Backend, end: mir.Terminator) {
 	io.write_string(b.w, "\t")
 	switch term in end {
 	case mir.Jump:
-		fmt.wprintf(b.w, "goto b%d", term.next)
+		fmt.wprintf(b.w, "goto b%d", term.next, flush = false)
 	case mir.Branch_Zero:
 		io.write_string(b.w, "if (")
 		_write_operand(b.w, term.value)
-		fmt.wprintf(b.w, ") goto b%d;\n\t\telse goto b%d", term.nz_branch, term.z_branch)
+		fmt.wprintf(
+			b.w,
+			") goto b%d;\n\t\telse goto b%d",
+			term.nz_branch,
+			term.z_branch,
+			flush = false,
+		)
 	case mir.Branch_Less:
 		io.write_string(b.w, "if (")
 		_write_operand(b.w, term.lhs)
 		io.write_string(b.w, " < ")
 		_write_operand(b.w, term.rhs)
-		fmt.wprintf(b.w, ") goto b%d;\n\t\telse goto b%d", term.lt_branch, term.ge_branch)
+		fmt.wprintf(
+			b.w,
+			") goto b%d;\n\t\telse goto b%d",
+			term.lt_branch,
+			term.ge_branch,
+			flush = false,
+		)
 	case mir.Branch_Equal:
 		io.write_string(b.w, "if (")
 		_write_operand(b.w, term.lhs)
 		io.write_string(b.w, " == ")
 		_write_operand(b.w, term.rhs)
-		fmt.wprintf(b.w, ") goto b%d;\n\t\telse goto b%d", term.eq_branch, term.ne_branch)
+		fmt.wprintf(
+			b.w,
+			") goto b%d;\n\t\telse goto b%d",
+			term.eq_branch,
+			term.ne_branch,
+			flush = false,
+		)
 	case mir.Weak_Ptr_Valid:
 	case mir.Switch:
 	case mir.Return:
@@ -369,35 +387,42 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 		switch x in v {
 		case i128:
 			lohi := transmute([2]u64)x
-			fmt.wprintf(w, "(((KInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
+			fmt.wprintf(w, "(((KInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0], flush = false)
 		case i64:
-			fmt.wprintf(w, "((int64_t)%dLL)", x)
+			fmt.wprintf(w, "((int64_t)%dLL)", x, flush = false)
 		case i32:
-			fmt.wprintf(w, "((int32_t)%dL)", x)
+			fmt.wprintf(w, "((int32_t)%dL)", x, flush = false)
 		case i16:
-			fmt.wprintf(w, "((int16_t)%d)", x)
+			fmt.wprintf(w, "((int16_t)%d)", x, flush = false)
 		case i8:
-			fmt.wprintf(w, "((int8_t)%d)", x)
+			fmt.wprintf(w, "((int8_t)%d)", x, flush = false)
 		case u128:
 			lohi := transmute([2]u64)x
-			fmt.wprintf(w, "(((KUInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0])
+			fmt.wprintf(w, "(((KUInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0], flush = false)
 		case u64:
-			fmt.wprintf(w, "((uint64_t)%dLL)", x)
+			fmt.wprintf(w, "((uint64_t)%dLL)", x, flush = false)
 		case u32:
-			fmt.wprintf(w, "((uint32_t)%dL)", x)
+			fmt.wprintf(w, "((uint32_t)%dL)", x, flush = false)
 		case u16:
-			fmt.wprintf(w, "((uint16_t)%d)", x)
+			fmt.wprintf(w, "((uint16_t)%d)", x, flush = false)
 		case u8:
-			fmt.wprintf(w, "((uint8_t)%d)", x)
+			fmt.wprintf(w, "((uint8_t)%d)", x, flush = false)
 		case f64:
 			bits := transmute(u64)x
 			sign := "-" if bits & (1 << 63) != 0 else ""
 			mantissa := bits & (1 << 52 - 1)
 			exp := i64((bits & (0x7ff << 52)) >> 52)
 			if exp > 0 { 	// normal
-				fmt.wprintf(w, "((double)%s0x1.%013xp%d)", sign, mantissa, exp - 1023)
+				fmt.wprintf(
+					w,
+					"((double)%s0x1.%013xp%d)",
+					sign,
+					mantissa,
+					exp - 1023,
+					flush = false,
+				)
 			} else { 	// subnormal
-				fmt.wprintf(w, "((double)%s0x0.%013xp-1022)", sign, mantissa)
+				fmt.wprintf(w, "((double)%s0x0.%013xp-1022)", sign, mantissa, flush = false)
 			}
 		case f32:
 			bits := transmute(u32)x
@@ -405,9 +430,16 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			mantissa := bits & (1 << 23 - 1)
 			exp := i32((bits & (0xff << 23)) >> 23)
 			if exp > 0 { 	// normal
-				fmt.wprintf(w, "((float)%s0x1.%06xp%d)", sign, mantissa << 1, exp - 127)
+				fmt.wprintf(
+					w,
+					"((float)%s0x1.%06xp%d)",
+					sign,
+					mantissa << 1,
+					exp - 127,
+					flush = false,
+				)
 			} else { 	// subnormal
-				fmt.wprintf(w, "((float)%s0x0.%06xp-126)", sign, mantissa << 1)
+				fmt.wprintf(w, "((float)%s0x0.%06xp-126)", sign, mantissa << 1, flush = false)
 			}
 		case f16:
 			bits := transmute(u16)x
@@ -415,9 +447,16 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			mantissa := bits & (1 << 10 - 1)
 			exp := i16((bits & (0x1f << 10)) >> 10)
 			if exp > 0 { 	// normal
-				fmt.wprintf(w, "((KReal16)%s0x1.%03xp%d)", sign, mantissa << 2, exp - 15)
+				fmt.wprintf(
+					w,
+					"((KReal16)%s0x1.%03xp%d)",
+					sign,
+					mantissa << 2,
+					exp - 15,
+					flush = false,
+				)
 			} else { 	// subnormal
-				fmt.wprintf(w, "((KReal16)%s0x0.%03xp-126)", sign, mantissa << 2)
+				fmt.wprintf(w, "((KReal16)%s0x0.%03xp-126)", sign, mantissa << 2, flush = false)
 			}
 		case bool:
 			io.write_string(w, "true" if x else "false")
@@ -427,7 +466,7 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 				c := x[i]
 				switch c {
 				case 0 ..< ' ', '\'', '"', 0x7f ..= 0xff:
-					fmt.wprintf(w, "\\x%02x", c)
+					fmt.wprintf(w, "\\x%02x", c, flush = false)
 				case:
 					io.write_byte(w, c)
 				}
@@ -437,13 +476,13 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			io.write_string(w, "NULL")
 		}
 	case mir.Temp:
-		fmt.wprintf(w, "t%d", v.id)
+		fmt.wprintf(w, "t%d", v.id, flush = false)
 	case mir.Local_Var:
-		fmt.wprintf(w, "l%d", v.id)
+		fmt.wprintf(w, "l%d", v.id, flush = false)
 	case mir.Global_Var:
-		fmt.wprintf(w, "krk_global%d", v.id)
+		fmt.wprintf(w, "krk_global%d", v.id, flush = false)
 	case mir.Parameter:
-		fmt.wprintf(w, "p%d", v.index)
+		fmt.wprintf(w, "p%d", v.index, flush = false)
 	}
 }
 
@@ -454,9 +493,9 @@ _write_writable :: proc(w: io.Writer, dest: mir.Writable) {
 	case mir.New_Temp:
 		_declare(w, d.type, fmt.tprintf("t%d", d.id))
 	case mir.Local_Var:
-		fmt.wprintf(w, "l%d", d.id)
+		fmt.wprintf(w, "l%d", d.id, flush = false)
 	case mir.Global_Var:
-		fmt.wprintf(w, "krk_global%d", d.id)
+		fmt.wprintf(w, "krk_global%d", d.id, flush = false)
 	case mir.Place:
 		_write_place(w, d)
 	}
