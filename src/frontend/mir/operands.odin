@@ -41,12 +41,16 @@ Place_Base :: union {
 }
 
 Projection_Step :: union {
+	Pointer_Cast,
 	Dereference,
 	Index_Of,
 	Field_Of,
 	Byte_Offset,
 }
 
+Pointer_Cast :: struct {
+	type: Pointer_Type,
+}
 Dereference :: struct {}
 Index_Of :: struct {
 	index: Primitive_Operand,
@@ -56,6 +60,7 @@ Field_Of :: struct {
 }
 Byte_Offset :: struct {
 	offset:   Primitive_Operand,
+	// end_type is necessary because in C you have to cast to char* to offset by byte
 	end_type: Type,
 }
 

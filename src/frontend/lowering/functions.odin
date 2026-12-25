@@ -9,6 +9,9 @@ import "../analysis"
 import "../hir"
 import "../mir"
 
+// FIXME: make temp/local/param indexes start at *1* so that zero variable references
+//        can be caught and panicked
+
 Func_Builder :: struct {
 	ctx:              ^Translation_Context,
 	next_temp:        mir.Temp_Index,

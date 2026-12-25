@@ -1,5 +1,18 @@
+import core::bootstrap/clib;
+import core::runtime;
+import core::unsafe;
 import std::io;
 
 func format_int(w: io.Writer, integer: Int, fmt: String = "") {}
 func format_decimal(w: io.Writer, num: AnyDecimal, fmt: String = "") {}
 func format_real(w: io.Writer, real: Real64, fmt: String = "") {}
+
+
+func print_string(str: String) {
+	_ = clib.fwrite(
+		unsafe.data_ptr(str),
+		sizeof(Byte),
+		UInt64(len(str)),
+		clib.stdout,
+	);
+}

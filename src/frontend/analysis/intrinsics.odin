@@ -203,6 +203,13 @@ _eval_intrinsic_call :: proc(
 			return hir.Expression(poison(ts, callish.span))
 		}
 
+	case .DataPtr:
+		if !_check_arity("data_ptr", callish.span, arg_exprs, 1) {
+			return hir.Expression(poison(ts, callish.span))
+		}
+
+		return _eval_data_ptr(ts, arg_exprs[0].value, arg_exprs[0].span, callish.span)
+
 	case .PtrAdd:
 		if !_check_arity("ptr_add", callish.span, arg_exprs, 2) {
 			return hir.Expression(poison(ts, callish.span))
@@ -667,24 +674,11 @@ _eval_len :: proc(
 		field_of^ = {
 			span = full_span,
 			base = arg,
-			field = common.Name{span = common.collapse_span_to_end(arg_span), id = "length"},
+			field = common.Name{span = common.collapse_span_to_end(arg_span), id = "size"},
 			type = hir.Primitive_Type.Int,
 			unit = hir.Indeterminate_Unit.No_Unit,
 		}
-		index_of := new(hir.Index_Expr, ts.output.allocator)
-		index_of^ = {
-			span       = full_span,
-			collection = field_of,
-			args       = slice.clone(
-				[]hir.Index_Argument {
-					materialize_primitive(ts, 0, common.collapse_span_to_end(arg_span)),
-				},
-				ts.output.allocator,
-			),
-			type       = hir.Primitive_Type.Int,
-			unit       = hir.Indeterminate_Unit.No_Unit,
-		}
-		return hir.Expression(index_of)
+		return hir.Expression(field_of)
 	case:
 		return _generic_len_error(ts, arg_span, full_span)
 	}
@@ -720,6 +714,61 @@ _eval_cap :: proc(
 		field = common.Name{span = common.collapse_span_to_end(arg_span), id = "capacity"},
 		type = hir.Primitive_Type.Int,
 		unit = hir.Indeterminate_Unit.No_Unit,
+	}
+	return field_of
+}
+
+
+_eval_data_ptr :: proc(
+	ts: ^Translation_State,
+	raw_arg: Eval_Result,
+	arg_span, full_span: common.Span,
+) -> hir.Expression {
+	arg, arg_is_expr := raw_arg.(hir.Expression)
+	arg_type, arg_unit, arg_has_type := hir.type_and_unit(arg)
+
+	if !arg_is_expr || !arg_has_type {
+		diagnostics.emit(
+			.Argument_Type_Mismatch,
+			arg_span,
+			"data_ptr() is only valid on runtime values",
+		)
+		return poison(ts, full_span)
+	}
+
+	_error :: proc(
+		ts: ^Translation_State,
+		arg_span, full_span: common.Span,
+		arg_type: hir.Type,
+	) -> hir.Expression {
+		diag := diagnostics.emit(
+			.Argument_Type_Mismatch,
+			arg_span,
+			"data_ptr() can only be called on strings, views, dynamic arrays, and Any",
+		)
+		diagnostics.note(diag, "the type of this expression is %s", arg_type)
+		return poison(ts, full_span)
+	}
+
+	#partial switch concrete in arg_type {
+	case hir.Primitive_Type:
+		if concrete != .String && concrete != .Any {
+			return _error(ts, arg_span, full_span, arg_type)
+		}
+
+	case ^hir.Dynamic_Array_Type, ^hir.View_Type:
+	// nothing in particular to check here; all of these have a data pointer
+	case:
+		return _error(ts, arg_span, full_span, arg_type)
+	}
+
+	field_of := new(hir.Field_Access_Expr, ts.output.allocator)
+	field_of^ = {
+		span = full_span,
+		base = arg,
+		field = common.Name{span = common.collapse_span_to_end(arg_span), id = "data"},
+		type = hir.Primitive_Type.RawPtr,
+		unit = arg_unit,
 	}
 	return field_of
 }

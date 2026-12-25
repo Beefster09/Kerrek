@@ -22,7 +22,7 @@ foreign "C" {
 	func abort();
 	func exit(code: Int32);
 
-	let stdin: CString;
-	let stdout: CString;
-	let stderr: CString;
+	let stdin: FileHandle;
+	let stdout: FileHandle;
+	let stderr: FileHandle;
 }

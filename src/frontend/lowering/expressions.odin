@@ -153,7 +153,7 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 					)
 				}
 			} else {
-				fmt.panicf("cannot take an index of %s", coll_type)
+				fmt.panicf("cannot take an index of %s (@%s)", coll_type, node.span)
 			}
 
 		case ^hir.Fixed_Array_Type:
@@ -172,12 +172,17 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			switch arg in node.args[0] {
 			case hir.Expression:
 				idx := _lower_expression(fb, arg)
-				return lower_as_runtime_call(
+				return _build_place(
 					fb,
-					"raw_dynarray_index",
-					collection,
-					idx,
-					mir.Constant(u64(analysis.size_of_type(concrete.elem))),
+					lower_as_runtime_call(
+						fb,
+						"raw_dynarray_index",
+						collection,
+						idx,
+						mir.Constant(u64(analysis.size_of_type(concrete.elem))),
+					),
+					mir.Pointer_Cast{{lower_type(fb.ctx, concrete.elem)}},
+					mir.Dereference{},
 				)
 			case ^hir.Index_Slice:
 				start := _lower_expression(fb, arg.start)
@@ -199,7 +204,12 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			switch arg in node.args[0] {
 			case hir.Expression:
 				idx := _lower_expression(fb, arg)
-				return lower_as_runtime_call(fb, "raw_view1_index", collection, idx)
+				return _build_place(
+					fb,
+					lower_as_runtime_call(fb, "raw_view1_index", collection, idx),
+					mir.Pointer_Cast{{lower_type(fb.ctx, concrete.elem)}},
+					mir.Dereference{},
+				)
 			case ^hir.Index_Slice:
 				start := _lower_expression(fb, arg.start)
 				end := _lower_expression(fb, arg.end)

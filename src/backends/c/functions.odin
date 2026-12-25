@@ -280,19 +280,19 @@ _translate_terminator :: proc(b: ^Backend, end: mir.Terminator) {
 	case mir.Branch_Zero:
 		io.write_string(b.w, "if (")
 		_write_operand(b.w, term.value)
-		fmt.wprintf(b.w, ") goto b%d;\n\telse goto b%d", term.nz_branch, term.z_branch)
+		fmt.wprintf(b.w, ") goto b%d;\n\t\telse goto b%d", term.nz_branch, term.z_branch)
 	case mir.Branch_Less:
 		io.write_string(b.w, "if (")
 		_write_operand(b.w, term.lhs)
 		io.write_string(b.w, " < ")
 		_write_operand(b.w, term.rhs)
-		fmt.wprintf(b.w, ") goto b%d;\n\telse goto b%d", term.lt_branch, term.ge_branch)
+		fmt.wprintf(b.w, ") goto b%d;\n\t\telse goto b%d", term.lt_branch, term.ge_branch)
 	case mir.Branch_Equal:
 		io.write_string(b.w, "if (")
 		_write_operand(b.w, term.lhs)
 		io.write_string(b.w, " == ")
 		_write_operand(b.w, term.rhs)
-		fmt.wprintf(b.w, ") goto b%d;\n\telse goto b%d", term.eq_branch, term.ne_branch)
+		fmt.wprintf(b.w, ") goto b%d;\n\t\telse goto b%d", term.eq_branch, term.ne_branch)
 	case mir.Weak_Ptr_Valid:
 	case mir.Switch:
 	case mir.Return:
@@ -427,7 +427,7 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 				c := x[i]
 				switch c {
 				case 0 ..< ' ', '\'', '"', 0x7f ..= 0xff:
-					fmt.wprintf(w, "\\x%x", c)
+					fmt.wprintf(w, "\\x%02x", c)
 				case:
 					io.write_byte(w, c)
 				}
@@ -479,7 +479,7 @@ _write_place :: proc(out: io.Writer, place: mir.Place) {
 	}
 
 	skip_next := false
-	for step, i in place.projection {
+	for &step, i in place.projection {
 		if skip_next {
 			skip_next = false
 			continue
@@ -490,7 +490,7 @@ _write_place :: proc(out: io.Writer, place: mir.Place) {
 			next = place.projection[i + 1]
 		}
 
-		switch step in step {
+		switch &step in step {
 		case mir.Dereference:
 			if next, next_is_field := next.(mir.Field_Of); next_is_field {
 				strings.write_string(&sb, "->")
@@ -513,6 +513,16 @@ _write_place :: proc(out: io.Writer, place: mir.Place) {
 		case mir.Field_Of:
 			strings.write_string(&sb, ".")
 			strings.write_string(&sb, string(step.field))
+
+		case mir.Pointer_Cast:
+			base := strings.to_string(sb)
+			strings.builder_init(&sb, context.temp_allocator)
+
+			strings.write_string(&sb, "(")
+			_declare(w, &step.type, "")
+			strings.write_string(&sb, ")(")
+			strings.write_string(&sb, base)
+			strings.write_string(&sb, ")")
 
 		case mir.Byte_Offset:
 			base := strings.to_string(sb)

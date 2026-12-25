@@ -365,8 +365,8 @@ dump_place :: proc(w: io.Writer, place: Place) {
 		panic("place.base was nil")
 	}
 
-	for proj in place.projection {
-		switch p in proj {
+	for &proj in place.projection {
+		switch &p in proj {
 		case Dereference:
 			io.write_string(w, "^")
 		case Index_Of:
@@ -380,6 +380,10 @@ dump_place :: proc(w: io.Writer, place: Place) {
 			io.write_string(w, "{")
 			dump_primitive_operand(w, p.offset)
 			io.write_string(w, "}")
+		case Pointer_Cast:
+			io.write_string(w, ".(")
+			dump_type(w, &p.type)
+			io.write_string(w, ")")
 		}
 	}
 }

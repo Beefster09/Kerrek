@@ -1056,7 +1056,6 @@ _build_each_loop :: proc(
 			}
 		}
 
-
 		counter, counter_ok := materialize_expression(
 			ts,
 			start,
@@ -1093,25 +1092,30 @@ _build_each_loop :: proc(
 				return nil
 			}
 		case hir.Expression:
-			end, end_ok := materialize_expression(ts, end, ast.span(over.end), counter_type)
-			end_decl := _synthesize_control_var(
-				ts,
-				nil,
-				end,
-				counter_type,
-				start_unit,
-				func,
-				&control_scope,
-			)
+			#partial switch end_concrete in end_ct {
+			case ^hir.Var_Expr, ^hir.Const_Expr:
+				end_expr = end_ct
+			case:
+				end_decl := _synthesize_control_var(
+					ts,
+					nil,
+					end_ct,
+					counter_type,
+					start_unit,
+					func,
+					&control_scope,
+				)
+				append(&init, end_decl)
 
-			end_var := new(hir.Var_Expr, ts.output.allocator)
-			end_var^ = {
-				references = end_decl,
-				span       = end_decl.span,
-				type       = end_decl.type,
-				unit       = end_decl.unit,
+				end_var := new(hir.Var_Expr, ts.output.allocator)
+				end_var^ = {
+					references = end_decl,
+					span       = end_decl.span,
+					type       = end_decl.type,
+					unit       = end_decl.unit,
+				}
+				end_expr = end_var
 			}
-			end_expr = end_var
 		case:
 			unreachable()
 		}
@@ -1134,6 +1138,7 @@ _build_each_loop :: proc(
 				func,
 				&control_scope,
 			)
+			append(&init, by_decl)
 
 			by_var := new(hir.Var_Expr, ts.output.allocator)
 			by_var^ = {
@@ -1160,7 +1165,7 @@ _build_each_loop :: proc(
 
 		increment := new(hir.Binop_Expr, ts.output.allocator)
 		increment^ = {
-			op   = .Less_Equal if over.inclusive else .Less,
+			op   = .Add,
 			span = src.value.span,
 			lhs  = counter_var,
 			rhs  = interval,

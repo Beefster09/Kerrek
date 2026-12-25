@@ -1,10 +1,13 @@
 import core::bootstrap/clib;
+import core::runtime;
+import std::fmt;
 
 func main() {
-	clib.putchar('H');
-	clib.putchar('a');
-	clib.putchar('l');
-	clib.putchar('d');
-	clib.putchar('o');
-	clib.putchar('\n');
+	fmt.print_string("Haldo");
+	loop i in 0 ..< len(runtime.argv) {
+		let arg = runtime.argv[i];
+		fmt.print_string(" ");
+		fmt.print_string(arg);
+	}
+	fmt.print_string("\n");
 }

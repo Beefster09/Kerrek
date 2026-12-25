@@ -76,6 +76,7 @@ Builtin_ID :: enum {
 	Pointer,
 	PtrAdd,
 	PtrCast,
+	DataPtr,
 	Transmute,
 }
 
@@ -165,6 +166,7 @@ BUILTINS := [Builtin_ID]Builtin {
 	.Pointer = {namespace = .Unsafe, name = "Pointer", kind = .Parametric_Type},
 	.PtrAdd = {namespace = .Unsafe, name = "ptr_add", kind = .Callable},
 	.PtrCast = {namespace = .Unsafe, name = "ptr_cast", kind = .Callable},
+	.DataPtr = {namespace = .Unsafe, name = "data_ptr", kind = .Callable},
 	.Transmute = {namespace = .Unsafe, name = "transmute", kind = .Callable},
 
 	// = core::bits =

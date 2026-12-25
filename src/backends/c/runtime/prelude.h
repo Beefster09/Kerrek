@@ -37,4 +37,4 @@ typedef const void UNSUPPORTED_TYPE;
 #define KSTR_SHARED   (2ULL << 62)
 #define KSTR_STATIC   (3ULL << 62)
 // #define KSTR(s) {s, (sizeof(s) - 1) | KSTR_STATIC}
-#define KSTR(s) {s, (sizeof(s) - 1)}
+#define KSTR(s) ((krk_s24){s, (sizeof(s) - 1)})
