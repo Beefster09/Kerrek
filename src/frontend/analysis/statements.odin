@@ -17,11 +17,16 @@ build_block :: proc(
 	src: ^ast.Block,
 	func: ^resolver.Function,
 	outer_scope: resolver.Scope,
+	body_prefix: []hir.Statement = nil,
 ) -> ^hir.Block {
 	locals := resolver.temp_scope(outer_scope)
 
 	block := new(hir.Block, ts.output.allocator)
 	body := make([dynamic]hir.Statement, ts.output.allocator)
+
+	if body_prefix != nil {
+		append(&body, ..body_prefix)
+	}
 
 	all_ok := true
 

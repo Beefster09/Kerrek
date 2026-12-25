@@ -1,6 +1,5 @@
 package lexer
 
-import "core:fmt"
 import "core:strconv"
 import "core:strings"
 import "core:unicode"
@@ -10,19 +9,16 @@ import "../../common"
 import "../diagnostics"
 
 
-_match_punctuation :: proc(cursor: common.Cursor, s: string) -> (punct: Punctuation, width: int) {
-	longest_match := Punctuation(0)
-	longest_match_len := 0
-	for ps, punct in PUNCTUATION_STRINGS {
-		if strings.starts_with(s, ps) && len(ps) > longest_match_len {
-			longest_match_len = len(ps)
-			longest_match = punct
+_match_punctuation :: proc(cursor: common.Cursor, s: string) -> (Punctuation, int) {
+	range := _punct_first_char[s[0]]
+	// since the index is sorted, scanning the range backwards will prefer the longest match
+	#reverse for p in _punctuation_index_sorted[range.start:range.end] {
+		if strings.starts_with(s, p.str) {
+			return p.punct, len(p.str)
 		}
 	}
 
-	// TODO: check if followed by punctuation that could be interpreted another way and emit a diagnostic if so
-
-	return longest_match, longest_match_len
+	return Punctuation(0), 0
 }
 
 
