@@ -11,6 +11,7 @@ import "../../common"
 import "../../common/exact"
 import "../../util"
 import "../analysis"
+import "../diagnostics"
 import "../hir"
 import "../mir"
 
@@ -340,9 +341,17 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 	case hir.Type:
 	case ^hir.Poison:
 		panic("poison expression encountered during MIR lowering")
+	case nil:
+		panic("unexpected nil expression encountered during MIR lowering")
 	}
 
-	fmt.panicf("MIR lowering not yet implemented for %T", reflect.get_union_variant(expr))
+	diagnostics.emit(
+		.Not_Implemented,
+		hir.span(expr),
+		"MIR lowering not yet implemented for %T",
+		reflect.get_union_variant(expr),
+	)
+	panic("fatal missing implementation")
 }
 
 _build_place :: proc(

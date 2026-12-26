@@ -121,7 +121,7 @@ build :: proc(entry_point: string, backend_id: string = "c") {
 		total_seconds := time.duration_seconds(total_time)
 
 		table.caption(&tbl, "build timing statistics")
-		table.row(&tbl, "total_time", total_time, "")
+		table.row(&tbl, "total time", total_time, "")
 		table.row(
 			&tbl,
 			"initialization",
@@ -140,7 +140,7 @@ build :: proc(entry_point: string, backend_id: string = "c") {
 		)
 		table.row(
 			&tbl,
-			"semantic_analysis",
+			"semantic analysis",
 			semantic_analysis,
 			table.format(
 				&tbl,
@@ -150,7 +150,7 @@ build :: proc(entry_point: string, backend_id: string = "c") {
 		)
 		table.row(
 			&tbl,
-			"lowering",
+			"ir generation",
 			lowering,
 			table.format(&tbl, "%.1f%%", 100 * time.duration_seconds(lowering) / total_seconds),
 		)

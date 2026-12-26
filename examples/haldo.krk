@@ -4,8 +4,7 @@ import std::fmt;
 
 func main() {
 	fmt.print_string("Haldo");
-	loop i in 0 ..< len(runtime.argv) {
-		let arg = runtime.argv[i];
+	loop arg in runtime.argv[1..] {
 		fmt.print_string(" ");
 		fmt.print_string(arg);
 	}

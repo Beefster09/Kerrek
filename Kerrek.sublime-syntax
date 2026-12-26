@@ -42,7 +42,7 @@ contexts:
       scope: keyword.declaration.other.kerrek
     - match: '\b(using|to|from|foreign)\b'
       scope: keyword.other.kerrek
-    - match: '\b(Int(128|64|32|16|8)?|UInt(128|64|32|16|8)|Real(64|32|16)|(Any)?Decimal|Byte|Boolean|String|Rune)\b'
+    - match: '\b(Int|U?Int(128|64|32|16|8)|Real(64|32|16)|(Any)?Decimal|Byte|Boolean|String|Rune)\b'
       scope: storage.type.primitive.kerrek
     - match: '\b_\b'
       scope: variable.language

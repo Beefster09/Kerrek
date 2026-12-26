@@ -381,6 +381,41 @@ _realized_underlying_type :: proc(t: hir.Type) -> hir.Type {
 	return t
 }
 
+elem_type :: proc {
+	_realized_elem_type,
+	_comptime_elem_type,
+}
+_comptime_elem_type :: proc(t: Comptime_Type) -> Comptime_Type {
+	switch comptime_type in t {
+	case Flexible_Type:
+		if comptime_type.affinity == .String {
+			return hir.Type(hir.Primitive_Type.Byte)
+		}
+	case hir.Type:
+		return _realized_elem_type(comptime_type)
+	}
+	fmt.panicf("type does not have elements: %s", t)
+}
+_realized_elem_type :: proc(t: hir.Type) -> hir.Type {
+	#partial switch concrete in t {
+	case hir.Primitive_Type:
+		if concrete == .String {
+			return hir.Primitive_Type.Byte
+		}
+	case ^hir.Fixed_Array_Type:
+		return concrete.elem
+	case ^hir.Dynamic_Array_Type:
+		return concrete.elem
+	case ^hir.View_Type:
+		return concrete.elem
+	case ^hir.Distinct_Type:
+		return _realized_elem_type(concrete.underlying)
+	case ^hir.Tagged_Type:
+		return _realized_elem_type(concrete.base)
+	}
+	fmt.panicf("type does not have elements: %s", t)
+}
+
 types_equal :: proc {
 	_realized_types_equal,
 	_comptime_types_equal,

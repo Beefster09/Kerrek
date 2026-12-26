@@ -674,6 +674,7 @@ _eval_index_expr :: proc(
 ) -> Eval_Result {
 	_eval_arguments :: proc(
 		ts: ^Translation_State,
+		collection: hir.Expression,
 		num_dimensions: int,
 		src: []ast.Index_Argument,
 		scope: resolver.Scope,
@@ -708,7 +709,6 @@ _eval_index_expr :: proc(
 				concrete_dims_count += 1
 			}
 		}
-
 
 		if concrete_dims_count > num_dimensions {
 			diag := diagnostics.emit(
@@ -830,10 +830,23 @@ _eval_index_expr :: proc(
 				if src_arg.start != nil {
 					arg.start, ok = _build_arg(ts, src_arg.start, scope)
 					all_ok &&= ok
+				} else {
+					arg.start = materialize_primitive(ts, 0, src_arg.span)
 				}
 
 				if src_arg.end != nil {
 					arg.end, ok = _build_arg(ts, src_arg.end, scope)
+					all_ok &&= ok
+				} else {
+					assert(src_idx == 0 && num_dimensions == 1, "TODO: dimension lengths")
+					length := _eval_len(ts, collection, src_arg.span, hir.span(collection))
+					ok: bool
+					arg.end, ok = materialize_expression(
+						ts,
+						length,
+						hir.span(collection),
+						hir.Type(hir.Primitive_Type.Int),
+					)
 					all_ok &&= ok
 				}
 
@@ -882,7 +895,7 @@ _eval_index_expr :: proc(
 		switch type in collection_type {
 		case hir.Primitive_Type:
 			if type == .String {
-				args, slice_count, ok := _eval_arguments(ts, 1, node.args, scope)
+				args, slice_count, ok := _eval_arguments(ts, collection, 1, node.args, scope)
 				if !ok {
 					return nil
 				}
@@ -898,7 +911,13 @@ _eval_index_expr :: proc(
 			}
 
 		case ^hir.Fixed_Array_Type:
-			args, slice_count, ok := _eval_arguments(ts, len(type.shape), node.args, scope)
+			args, slice_count, ok := _eval_arguments(
+				ts,
+				collection,
+				len(type.shape),
+				node.args,
+				scope,
+			)
 			if !ok {
 				return nil
 			}
@@ -913,6 +932,7 @@ _eval_index_expr :: proc(
 					dimensions = slice_count,
 					ownership  = .Borrow,
 				}
+				result_type = view
 			}
 
 			idx_expr := new(hir.Index_Expr)
@@ -925,7 +945,7 @@ _eval_index_expr :: proc(
 			return idx_expr
 
 		case ^hir.Dynamic_Array_Type:
-			args, slice_count, ok := _eval_arguments(ts, 1, node.args, scope)
+			args, slice_count, ok := _eval_arguments(ts, collection, 1, node.args, scope)
 			if !ok {
 				return nil
 			}
@@ -940,6 +960,7 @@ _eval_index_expr :: proc(
 					dimensions = slice_count,
 					ownership  = .Borrow,
 				}
+				result_type = view
 			}
 
 			idx_expr := new(hir.Index_Expr)
@@ -952,7 +973,13 @@ _eval_index_expr :: proc(
 			return idx_expr
 
 		case ^hir.View_Type:
-			args, slice_count, ok := _eval_arguments(ts, type.dimensions, node.args, scope)
+			args, slice_count, ok := _eval_arguments(
+				ts,
+				collection,
+				type.dimensions,
+				node.args,
+				scope,
+			)
 			if !ok {
 				return nil
 			}
@@ -967,6 +994,7 @@ _eval_index_expr :: proc(
 					dimensions = slice_count,
 					ownership  = .Borrow,
 				}
+				result_type = view
 			}
 
 			idx_expr := new(hir.Index_Expr)
