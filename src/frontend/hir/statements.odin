@@ -42,7 +42,14 @@ Local_Variable :: struct {
 	// A nil expression represents an explicitly unbound variable. Semantic
 	// analysis materializes an implicit default as a typed Zero_Of constant.
 	expr:        Expression,
+	flags:       Local_Var_Flags,
 	annotations: []^Annotation,
+}
+Local_Var_Flags :: bit_set[Local_Var_Flag]
+Local_Var_Flag :: enum {
+	Read_Only,
+	Non_Addressible,
+	Loop_Control,
 }
 
 Return_Statement :: struct {

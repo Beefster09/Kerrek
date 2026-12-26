@@ -47,6 +47,24 @@ loop item in 0 ..< 10 {
 loop item in 1 ..= 10 {
     \\ bounded loop over inclusive range
 }
+loop item in 0 ..= 7000 by 7 {
+    \\ bounded loop with interval
+}
+loop item in 0 ..< math.TAU * math.E by math.GOLDEN_RATIO / math.PI {
+    \\ bounded loop with reals by interval
+}
+```
+
+`..<` and `..=` ranges support integer, Rune, and Byte values; and Real and Decimal types if an interval is explicitly given.
+
+Even though Rune and Byte do not normally support addition, they are perfectly valid to iterate with a range loop.
+
+## Iterable Loops
+
+```kerrek
+loop item in 10 {
+    \\ equivalent to loop item in 0 ..< 10
+}
 loop item in some_slice {
     \\ bounded loop over a slice without the index
 }
@@ -58,9 +76,9 @@ loop key, value in some_map {
 }
 ```
 
-`..<` and `..=` ranges support integer, rune, and byte values. Both the start and end must be the same type.
+Iterable loops iterate over collections, with an optional index
 
-Even though Rune and Byte do not normally support addition, they are perfectly valid to iterate with a range loop.
+An integer or byte in place of the collection is syntactic sugar for an exclusive range starting at 0
 
 ## Step-Before Loops
 

@@ -1,3 +1,4 @@
+import core::runtime;
 import std::fmt;
 
 unit meter {
@@ -119,6 +120,16 @@ func main() {
 		burninate_peasants();
 	} else {
 		return;
+	}
+
+	loop i, arg in runtime.argv {
+		i += 1;
+		arg = "poodle";
+	}
+
+	loop x in Real64(1.23) ..< 4.56 by 0.321 {
+		fhqwhgads();
+
 	}
 
 	let crazy: Decimal(25, 10) = 1234567890.0987654321;

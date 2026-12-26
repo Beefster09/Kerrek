@@ -479,7 +479,7 @@ _lower_constant :: proc(fb: ^Func_Builder, constant: ^hir.Const_Expr) -> mir.Ope
 	case hir.Zero_Of:
 		#partial switch underlying in analysis.underlying_type(constant.type) {
 		case hir.Primitive_Type:
-			#partial switch underlying {
+			switch underlying {
 			case .Boolean:
 				return mir.Constant(false)
 			case .Byte:
@@ -488,11 +488,26 @@ _lower_constant :: proc(fb: ^Func_Builder, constant: ^hir.Const_Expr) -> mir.Ope
 				return mir.Constant(u32(0))
 			case .Any:
 				return mir.Constant(nil)
+			case .String:
+				return mir.Constant("")
 			case .AnyDecimal:
 			// TODO
-			case .TypeID:
+			case .TypeID, .RawPtr:
 			// intentionally blank; should panic
-			case:
+			case .Int,
+			     .Int128,
+			     .Int64,
+			     .Int32,
+			     .Int16,
+			     .Int8,
+			     .UInt128,
+			     .UInt64,
+			     .UInt32,
+			     .UInt16,
+			     .UInt8,
+			     .Real64,
+			     .Real32,
+			     .Real16:
 				return _materialize_number(fb, exact.RAT_ZERO, underlying)
 			}
 		case hir.Fixed_Decimal:
@@ -926,12 +941,15 @@ _lower_binop_operands :: proc(
 		type, _, ok := hir.type_and_unit(binop.lhs)
 		assert(ok)
 		underlying := analysis.underlying_type(type)
-		mode.type = lower_type(fb.ctx, underlying).(mir.Primitive_Type)
-		if hir_primitive, primitive_ok := underlying.(hir.Primitive_Type);
-		   primitive_ok && hir_primitive == .Int {
-			mode.overflow = .Panic
-		} else if analysis.is_integer(type) {
-			mode.overflow = .Wrap
+		lowered_type := lower_type(fb.ctx, underlying)
+		if mir_primitive, mprim_ok := lowered_type.(mir.Primitive_Type); mprim_ok {
+			mode.type = mir_primitive
+			if hir_primitive, hprim_ok := underlying.(hir.Primitive_Type);
+			   hprim_ok && hir_primitive == .Int {
+				mode.overflow = .Panic
+			} else if analysis.is_integer(type) {
+				mode.overflow = .Wrap
+			}
 		}
 	}
 
@@ -1001,57 +1019,176 @@ _lower_binop_cond :: proc(
 	cond: ^hir.Binop_Expr,
 	true_block, false_block: mir.Block_ID,
 ) -> bool {
-	lhs, rhs, _ := _lower_binop_operands(fb, cond)
 
 	#partial switch cond.op {
 	case .Equal:
-		_end_block(
-			fb,
-			mir.Branch_Equal {
-				lhs = lhs,
-				rhs = rhs,
-				eq_branch = true_block,
-				ne_branch = false_block,
-			},
-		)
+		lhs, rhs, _ := _lower_binop_operands(fb, cond)
+		type, _, ok := hir.type_and_unit(cond.lhs)
+		assert(ok)
+		if analysis.is_string(type) {
+			eq := lower_as_runtime_call(fb, "string_eq", lhs, rhs)
+			_end_block(
+				fb,
+				mir.Branch_Zero{value = eq, nz_branch = true_block, z_branch = false_block},
+			)
+		} else {
+			_end_block(
+				fb,
+				mir.Branch_Equal {
+					lhs = lhs,
+					rhs = rhs,
+					eq_branch = true_block,
+					ne_branch = false_block,
+				},
+			)
+		}
 	case .Not_Equal:
-		_end_block(
-			fb,
-			mir.Branch_Equal {
-				lhs = lhs,
-				rhs = rhs,
-				eq_branch = false_block,
-				ne_branch = true_block,
-			},
-		)
+		lhs, rhs, _ := _lower_binop_operands(fb, cond)
+		type, _, ok := hir.type_and_unit(cond.lhs)
+		assert(ok)
+		if analysis.is_string(type) {
+			eq := lower_as_runtime_call(fb, "string_eq", lhs, rhs)
+			_end_block(
+				fb,
+				mir.Branch_Zero{value = eq, z_branch = true_block, nz_branch = false_block},
+			)
+		} else {
+			_end_block(
+				fb,
+				mir.Branch_Equal {
+					lhs = lhs,
+					rhs = rhs,
+					eq_branch = false_block,
+					ne_branch = true_block,
+				},
+			)
+		}
+	case .Less:
+		lhs, rhs, _ := _lower_binop_operands(fb, cond)
+		type, _, ok := hir.type_and_unit(cond.lhs)
+		assert(ok)
+		if analysis.is_string(type) {
+			cmp := lower_as_runtime_call(fb, "string_cmp", lhs, rhs)
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = cmp,
+					rhs = mir.Constant(i64(0)),
+					lt_branch = true_block,
+					ge_branch = false_block,
+				},
+			)
+		} else {
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = lhs,
+					rhs = rhs,
+					lt_branch = true_block,
+					ge_branch = false_block,
+				},
+			)
+		}
+	case .Less_Equal:
+		lhs, rhs, _ := _lower_binop_operands(fb, cond)
+		type, _, ok := hir.type_and_unit(cond.lhs)
+		assert(ok)
+		if analysis.is_string(type) {
+			cmp := lower_as_runtime_call(fb, "string_cmp", rhs, lhs)
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = cmp,
+					rhs = mir.Constant(i64(0)),
+					lt_branch = false_block,
+					ge_branch = true_block,
+				},
+			)
+		} else {
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = rhs,
+					rhs = lhs,
+					lt_branch = false_block,
+					ge_branch = true_block,
+				},
+			)
+		}
+	case .Greater:
+		lhs, rhs, _ := _lower_binop_operands(fb, cond)
+		type, _, ok := hir.type_and_unit(cond.lhs)
+		assert(ok)
+		if analysis.is_string(type) {
+			cmp := lower_as_runtime_call(fb, "string_cmp", rhs, lhs)
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = cmp,
+					rhs = mir.Constant(i64(0)),
+					lt_branch = true_block,
+					ge_branch = false_block,
+				},
+			)
+		} else {
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = rhs,
+					rhs = lhs,
+					lt_branch = true_block,
+					ge_branch = false_block,
+				},
+			)
+		}
+	case .Greater_Equal:
+		lhs, rhs, _ := _lower_binop_operands(fb, cond)
+		type, _, ok := hir.type_and_unit(cond.lhs)
+		assert(ok)
+		if analysis.is_string(type) {
+			cmp := lower_as_runtime_call(fb, "string_cmp", lhs, rhs)
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = cmp,
+					rhs = mir.Constant(i64(0)),
+					lt_branch = false_block,
+					ge_branch = true_block,
+				},
+			)
+		} else {
+			_end_block(
+				fb,
+				mir.Branch_Less {
+					lhs = lhs,
+					rhs = rhs,
+					lt_branch = false_block,
+					ge_branch = true_block,
+				},
+			)
+		}
 	case .Is:
 		panic("TODO: is")
 	case .Is_Not:
 		panic("TODO: is_not")
-	case .Less:
-		_end_block(
-			fb,
-			mir.Branch_Less{lhs = lhs, rhs = rhs, lt_branch = true_block, ge_branch = false_block},
-		)
-	case .Less_Equal:
-		_end_block(
-			fb,
-			mir.Branch_Less{lhs = rhs, rhs = lhs, lt_branch = false_block, ge_branch = true_block},
-		)
-	case .Greater:
-		_end_block(
-			fb,
-			mir.Branch_Less{lhs = rhs, rhs = lhs, lt_branch = true_block, ge_branch = false_block},
-		)
-	case .Greater_Equal:
-		_end_block(
-			fb,
-			mir.Branch_Less{lhs = lhs, rhs = rhs, lt_branch = false_block, ge_branch = true_block},
-		)
 	case .And:
-		panic("TODO: and")
+		before := fb.current_block_id
+		next_cond := _new_block(fb)
+
+		fb.current_block_id = before
+		_lower_condition(fb, cond.lhs, next_cond, false_block)
+
+		fb.current_block_id = next_cond
+		_lower_condition(fb, cond.rhs, true_block, false_block)
 	case .Or:
-		panic("TODO: or")
+		before := fb.current_block_id
+		next_cond := _new_block(fb)
+
+		fb.current_block_id = before
+		_lower_condition(fb, cond.lhs, true_block, next_cond)
+
+		fb.current_block_id = next_cond
+		_lower_condition(fb, cond.rhs, true_block, false_block)
 	case:
 		return false
 	}

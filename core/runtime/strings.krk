@@ -7,7 +7,7 @@ const STRING_BORROWED = bits.shl(0, 62);
 const STRING_OWNED    = bits.shl(1, 62);
 const STRING_SHARED   = bits.shl(2, 62);
 const STRING_STATIC   = bits.shl(3, 62);
-const STRING_LENGTH_MASK = bits.mask(0, 62);
+const STRING_LENGTH_MASK = bits.mask(0, 60);
 
 struct RawString {
 	data: unsafe.Pointer(Byte);
@@ -55,6 +55,13 @@ func raw_string_slice(str: RawString, start: Int, end: Int, interval: Int) -> Ra
 	return result;
 }
 
+func raw_string_from_cstring_nocopy_static(str: clib.CString) -> RawString {
+	let result: RawString = ...;
+	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), str);
+	result.length = bits.`or`(UInt64(clib.strlen(str)), STRING_STATIC);
+	return result;
+}
+
 func raw_string_from_cstring(str: clib.CString) -> RawString {
 	let result: RawString = ...;
 	result.length = UInt64(clib.strlen(str));
@@ -68,7 +75,7 @@ func raw_string_from_cstring(str: clib.CString) -> RawString {
 }
 
 func string_cmp(a: String, b: String) -> Int {
-	loop i in 0 ..< min(len(a), len(b)) {
+	loop i in min(len(a), len(b)) {
 		if a[i] < b[i] {
 			return -1;
 		}
@@ -86,4 +93,18 @@ func string_cmp(a: String, b: String) -> Int {
 	}
 
 	return 0;
+}
+
+func string_eq(a: String, b: String) -> Boolean {
+	if len(a) != len(b) {
+		return false;
+	}
+
+	loop i in min(len(a), len(b)) {
+		if a[i] != b[i] {
+			return false;
+		}
+	}
+
+	return true;
 }

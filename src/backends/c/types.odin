@@ -7,7 +7,6 @@ import "../../frontend/mir"
 
 @(rodata)
 C_PRIMITIVES := [mir.Primitive_Type]string {
-	.Int256  = "KInt256",
 	.Int128  = "KInt128",
 	.Int64   = "int64_t",
 	.Int32   = "int32_t",

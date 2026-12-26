@@ -400,9 +400,9 @@ _write_primitive_operand :: proc(w: io.Writer, value: mir.Primitive_Operand) {
 			lohi := transmute([2]u64)x
 			fmt.wprintf(w, "(((KUInt128)%dULL) << 64 | %dULL)", lohi[1], lohi[0], flush = false)
 		case u64:
-			fmt.wprintf(w, "((uint64_t)%dLL)", x, flush = false)
+			fmt.wprintf(w, "((uint64_t)%dULL)", x, flush = false)
 		case u32:
-			fmt.wprintf(w, "((uint32_t)%dL)", x, flush = false)
+			fmt.wprintf(w, "((uint32_t)%dUL)", x, flush = false)
 		case u16:
 			fmt.wprintf(w, "((uint16_t)%d)", x, flush = false)
 		case u8:

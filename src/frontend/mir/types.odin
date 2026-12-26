@@ -16,20 +16,19 @@ Type_Def :: union {
 }
 
 Primitive_Type :: enum {
-	Int256,
-	Int128,
-	Int64,
-	Int32,
+	Int8 = 1,
 	Int16,
-	Int8,
-	UInt128,
-	UInt64,
-	UInt32,
-	UInt16,
+	Int32,
+	Int64,
+	Int128,
 	UInt8,
-	Real64,
-	Real32,
+	UInt16,
+	UInt32,
+	UInt64,
+	UInt128,
 	Real16,
+	Real32,
+	Real64,
 	Boolean,
 	RawPtr,
 }
@@ -63,7 +62,6 @@ Pointer_Type :: struct {
 
 @(rodata)
 PRIMITIVE_TYPE_NAMES := [Primitive_Type]string {
-	.Int256  = "i256",
 	.Int128  = "i128",
 	.Int64   = "i64",
 	.Int32   = "i32",

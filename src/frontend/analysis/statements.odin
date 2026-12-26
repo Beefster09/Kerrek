@@ -503,6 +503,11 @@ _compound_assign_stmt :: proc(
 		unreachable()
 	}
 
+	if !is_writable_here(ts, dest, func, scope) {
+		// diagnostics were already emitted
+		return nil
+	}
+
 	once := ensure_once(ts, dest)
 	inner_dest^ = once
 
@@ -584,6 +589,22 @@ is_writable_here :: proc(
 	case ^hir.Var_Expr:
 		#partial switch var in node.references {
 		case ^hir.Local_Variable:
+			if .Read_Only in var.flags {
+				if .Loop_Control in var.flags {
+					diagnostics.emit(
+						.Invalid_Assign_Destination,
+						node.span,
+						"loop control variables are not mutable from inner scopes",
+					)
+				} else {
+					diagnostics.emit(
+						.Invalid_Assign_Destination,
+						node.span,
+						"this variable is read-only",
+					)
+				}
+				return false
+			}
 			return true
 		case ^hir.Global_Variable:
 			if scope_has_capabilities(scope) {
@@ -905,7 +926,8 @@ _build_each_loop :: proc(
 			     .UInt64,
 			     .UInt32,
 			     .UInt16,
-			     .UInt8:
+			     .UInt8,
+			     .Byte:
 				return _build_range_loop(
 					ts,
 					src,
@@ -921,14 +943,6 @@ _build_each_loop :: proc(
 						common.collapse_span(over_span),
 					},
 					end = {collection, over_span},
-					by = {
-						Comptime_Value {
-							value = exact.RAT_ONE,
-							type = Flexible_Type{affinity = .Integer},
-							unit = hir.Indeterminate_Unit.Flexible,
-						},
-						common.collapse_span_to_end(over_span),
-					},
 				)
 			case .String:
 			case:
@@ -970,16 +984,11 @@ _build_each_loop :: proc(
 		start := evaluate(ts, over.start, outer_scope)
 		end := evaluate(ts, over.end, outer_scope)
 
-		by: Eval_Result
+		step: Maybe(_Range_Arg)
 		if over.by != nil {
-			by = evaluate(ts, over.by, outer_scope)
-		} else {
-			by = Comptime_Value {
-				value = exact.RAT_ONE,
-				type = Flexible_Type{affinity = .Integer},
-				unit = hir.Indeterminate_Unit.Flexible,
-			}
+			step = {evaluate(ts, over.by, outer_scope), ast.span(over.by)}
 		}
+
 		return _build_range_loop(
 			ts,
 			src,
@@ -988,7 +997,7 @@ _build_each_loop :: proc(
 			range_span = over.span,
 			start = {start, ast.span(over.start)},
 			end = {end, ast.span(over.end)},
-			by = {by, ast.span(over.by)},
+			step = step,
 			inclusive = over.inclusive,
 		)
 	}
@@ -996,7 +1005,7 @@ _build_each_loop :: proc(
 	unreachable()
 }
 
-_synthesize_control_var :: proc(
+_synthesize_loop_control_var :: proc(
 	ts: ^Translation_State,
 	name: Maybe(common.Name),
 	value: hir.Expression,
@@ -1025,35 +1034,31 @@ _synthesize_control_var :: proc(
 
 	var := new(hir.Local_Variable, ts.output.allocator)
 	var^ = {
-		span = name.?.span if name != nil else hir.span(value),
-		id   = symbol.id,
-		name = name.? or_else {id = "<anonymous>"},
-		expr = value,
-		type = type,
-		unit = unit,
+		span  = name.?.span if name != nil else hir.span(value),
+		id    = symbol.id,
+		name  = name.? or_else {id = "<anonymous>"},
+		expr  = value,
+		type  = type,
+		unit  = unit,
+		flags = {.Read_Only, .Non_Addressible, .Loop_Control},
 	}
 	symbol.hir = var
 	return var
 }
 
+_Range_Arg :: struct {
+	value: Eval_Result,
+	span:  common.Span,
+}
 _build_range_loop :: proc(
 	ts: ^Translation_State,
 	src: ^ast.Each_Loop,
 	func: ^resolver.Function,
 	outer_scope: resolver.Scope,
 	range_span: common.Span,
-	start, end, by: struct {
-		value: Eval_Result,
-		span:  common.Span,
-	},
+	start, end: _Range_Arg,
+	step: Maybe(_Range_Arg) = nil,
 	inclusive: bool = false,
-	build_body_prefix: proc(
-		ts: Translation_State,
-		body: ^[dynamic]hir.Statement,
-		counter_var: ^hir.Var_Expr,
-		data: rawptr,
-	) = nil,
-	build_body_prefix_data: rawptr = nil,
 ) -> ^hir.Loop {
 	if src.index != nil {
 		diagnostics.emit(
@@ -1068,14 +1073,20 @@ _build_range_loop :: proc(
 	init := make([dynamic]^hir.Local_Variable, 0, 3, ts.output.allocator)
 	post_steps := make([dynamic]hir.Statement, ts.output.allocator)
 
+	by :=
+		step.? or_else {
+			value = Comptime_Value {
+				value = exact.RAT_ONE,
+				type = Flexible_Type{affinity = .Integer},
+				unit = hir.Indeterminate_Unit.Flexible,
+			},
+		}
+
 	start_type, start_unit, start_ok := _type_and_unit(start.value)
 	end_type, end_unit, end_ok := _type_and_unit(end.value)
 	by_type, by_unit, by_ok := _type_and_unit(by.value)
 
-	if !start_ok || !end_ok || !by_ok {
-		// at least one of those evaluates should have already emitted diagnostics
-		return nil
-	}
+	assert(start_ok && end_ok && by_ok)
 
 	common_type, coerce_ok := coerce(start_type, end_type)
 
@@ -1111,33 +1122,64 @@ _build_range_loop :: proc(
 		return nil
 	}
 
-	// TODO: allow Real and Decimal types iff an interval is specified
 	counter_type, infer_ok := infer_type(common_type, range_span)
-	primitive_type, is_primitive := underlying_type(counter_type).(hir.Primitive_Type)
-	if !infer_ok ||
-	   !is_primitive ||
-	   primitive_type not_in
-		   (bit_set[hir.Primitive_Type] {
-					   .Int,
-					   .Int128,
-					   .Int64,
-					   .Int32,
-					   .Int16,
-					   .Int8,
-					   .UInt128,
-					   .UInt64,
-					   .UInt32,
-					   .UInt16,
-					   .UInt8,
-					   .Rune,
-					   .Byte,
-				   }) {
+	#partial switch concrete in underlying_type(counter_type) {
+	case hir.Primitive_Type:
+		#partial switch concrete {
+		case .Int,
+		     .Int128,
+		     .Int64,
+		     .Int32,
+		     .Int16,
+		     .Int8,
+		     .UInt128,
+		     .UInt64,
+		     .UInt32,
+		     .UInt16,
+		     .UInt8,
+		     .Rune,
+		     .Byte:
+		//intentionally blank; ok
+		case .Real64, .Real32, .Real16:
+			if step == nil {
+				diagnostics.emit(
+					.Invalid_Loop_Range,
+					start.span,
+					"Reals are only allowed in loop ranges if given explicit intervals",
+				)
+				return nil
+			}
+		case:
+			diag := diagnostics.emit(
+				.Invalid_Loop_Range,
+				start.span,
+				"%s is not a valid type for loop ranges",
+			)
+			diagnostics.suggest(
+				diag,
+				"use an integer, Rune, Byte; or Real or Decimal values with an explicitly given interval",
+			)
+			return nil
+		}
+	case hir.Fixed_Decimal:
+		if step == nil {
+			diagnostics.emit(
+				.Invalid_Loop_Range,
+				start.span,
+				"Decimal types are only allowed in loop ranges if given explicit intervals",
+			)
+			return nil
+		}
+	case:
 		diag := diagnostics.emit(
 			.Invalid_Loop_Range,
 			start.span,
-			"only integer types, bytes, runes, or distinct types backed by them are valid for loop ranges",
+			"%s is not a valid type for loop ranges",
 		)
-		diagnostics.note(diag, "the type of the range values is %s", counter_type)
+		diagnostics.suggest(
+			diag,
+			"use an integer, Rune, Byte; or Real or Decimal values with an explicitly given interval",
+		)
 		return nil
 	}
 
@@ -1182,7 +1224,7 @@ _build_range_loop :: proc(
 	}
 
 	counter, counter_ok := materialize_expression(ts, start.value, start.span, counter_type)
-	counter_decl := _synthesize_control_var(ts, src.value, counter, func, &control_scope)
+	counter_decl := _synthesize_loop_control_var(ts, src.value, counter, func, &control_scope)
 
 	append(&init, counter_decl)
 
@@ -1208,7 +1250,7 @@ _build_range_loop :: proc(
 		case ^hir.Var_Expr, ^hir.Const_Expr:
 			end_expr = end_ct
 		case:
-			end_decl := _synthesize_control_var(ts, nil, end_ct, func, &control_scope)
+			end_decl := _synthesize_loop_control_var(ts, nil, end_ct, func, &control_scope)
 			append(&init, end_decl)
 
 			end_var := new(hir.Var_Expr, ts.output.allocator)
@@ -1233,7 +1275,7 @@ _build_range_loop :: proc(
 		}
 	case hir.Expression:
 		by, by_ok := materialize_expression(ts, by.value, by.span, counter_type)
-		by_decl := _synthesize_control_var(ts, nil, by, func, &control_scope)
+		by_decl := _synthesize_loop_control_var(ts, nil, by, func, &control_scope)
 		append(&init, by_decl)
 
 		by_var := new(hir.Var_Expr, ts.output.allocator)
@@ -1304,7 +1346,7 @@ _build_iterable_loop :: proc(
 	post_steps := make([dynamic]hir.Statement, ts.output.allocator)
 	body_prefix := make([dynamic]hir.Statement, ts.output.allocator)
 
-	iterable_decl := _synthesize_control_var(ts, nil, iterable, func, &control_scope)
+	iterable_decl := _synthesize_loop_control_var(ts, nil, iterable, func, &control_scope)
 	append(&init, iterable_decl)
 
 	iterable_var := new(hir.Var_Expr, ts.output.allocator)
@@ -1315,7 +1357,7 @@ _build_iterable_loop :: proc(
 		unit       = iterable_decl.unit,
 	}
 
-	index_decl := _synthesize_control_var(
+	index_decl := _synthesize_loop_control_var(
 		ts,
 		src.index,
 		materialize_primitive(ts, int(0), common.collapse_span(range_span)),
@@ -1345,7 +1387,7 @@ _build_iterable_loop :: proc(
 		case ^hir.Var_Expr, ^hir.Const_Expr:
 			end_expr = end_ct
 		case:
-			end_decl := _synthesize_control_var(ts, nil, end_ct, func, &control_scope)
+			end_decl := _synthesize_loop_control_var(ts, nil, end_ct, func, &control_scope)
 			append(&init, end_decl)
 
 			end_var := new(hir.Var_Expr, ts.output.allocator)
@@ -1411,7 +1453,10 @@ _build_iterable_loop :: proc(
 		type       = elem_type(iterable_decl.type),
 		unit       = iterable_decl.unit,
 	}
-	append(&body_prefix, _synthesize_control_var(ts, src.value, get_element, func, &control_scope))
+	append(
+		&body_prefix,
+		_synthesize_loop_control_var(ts, src.value, get_element, func, &control_scope),
+	)
 
 	body := build_block(ts, src.body, func, &control_scope, body_prefix[:])
 
