@@ -21,16 +21,17 @@ func int_to_str(value: Int128, radix: Int = 10, upper: Boolean = false) -> Strin
 		digit_count += 1;
 	} while x > 0;
 
-	let buffer: [128]Byte;
+	let buffer: [129]Byte;
 	let digit_chars = LOWERCASE_DIGITS;
 	if upper {
 		digit_chars = UPPERCASE_DIGITS;
 	}
 
-	loop out_idx in digit_count {
-		let in_idx = digit_count - out_idx - 1;
+	loop out_idx in 1 ..= digit_count {
+		let in_idx = digit_count - out_idx;
 		buffer[out_idx] = digit_chars[digits[in_idx]];
 	}
+	buffer[0] = '-';
 
-	return strings.from_view(buffer[..digit_count]);
+	return strings.from_view(buffer[1 * (value >= 0) .. digit_count + 1]);
 }

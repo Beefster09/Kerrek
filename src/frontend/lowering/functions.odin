@@ -223,7 +223,11 @@ _lower_block :: proc(
 		case ^hir.Local_Variable:
 			var := _new_var(fb, stmt)
 			if stmt.expr != nil {
-				_append_ops(fb, mir.Set{dest = var, value = _lower_expression(fb, stmt.expr)})
+				if analysis.is_static_zero(stmt.expr) {
+					_append_ops(fb, mir.Clear{dest = var})
+				} else {
+					_append_ops(fb, mir.Set{dest = var, value = _lower_expression(fb, stmt.expr)})
+				}
 			}
 		case ^hir.Assign_Statement:
 			_lower_assign(fb, stmt)

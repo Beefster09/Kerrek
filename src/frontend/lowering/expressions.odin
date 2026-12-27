@@ -166,7 +166,67 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 					mir.Index_Of{index = mir.as_primitive_operand(_lower_expression(fb, arg))},
 				)
 			case ^hir.Index_Slice:
-				panic("TODO: fixed array slicing")
+				// FIXME: this relies on implicit conversions in C
+				start := _lower_expression(fb, arg.start)
+				end := _lower_expression(fb, arg.end)
+				step := _lower_expression(fb, arg.step)
+
+				arr_as_ptr := hir.Pointer_Type {
+					to        = concrete.elem,
+					ownership = .Unsafe,
+				}
+				base_w, base_r := _new_tmp(fb, &arr_as_ptr)
+				naive_length_w, naive_length_r := _new_tmp(fb, hir.Primitive_Type.UInt64)
+				_append_ops(
+					fb,
+					mir.Sub {
+						mode = {type = .UInt64},
+						dest = naive_length_w,
+						lhs = end,
+						rhs = start,
+					},
+					mir.Get_Addr {
+						dest = base_w,
+						of = _build_place(
+							fb,
+							collection,
+							mir.Index_Of{mir.as_primitive_operand(start)},
+						),
+					},
+				)
+
+				length: mir.Operand
+				if step_const, ok := step.(mir.Constant); ok && mir.get_int(step_const) == 1 {
+					length = naive_length_r
+				} else {
+					real_length_w, real_length_r := _new_tmp(fb, hir.Primitive_Type.UInt64)
+					_append_ops(
+						fb,
+						mir.Div {
+							mode = {type = .UInt64},
+							dest = real_length_w,
+							lhs = naive_length_r,
+							rhs = step,
+						},
+					)
+				}
+
+				view := _new_mut_tmp(fb, node.type)
+				_append_ops(
+					fb,
+					mir.Set{dest = _build_place(fb, view, mir.Field_Of{"data"}), value = base_r},
+					mir.Set {
+						dest = _build_place(fb, view, mir.Field_Of{"size"}),
+						value = naive_length_r,
+					},
+					mir.Mul {
+						mode = {type = .UInt64},
+						dest = _build_place(fb, view, mir.Field_Of{"stride"}),
+						lhs = step,
+						rhs = mir.Constant(u64(analysis.size_of_type(concrete.elem))),
+					},
+				)
+				return view
 			}
 
 		case ^hir.Dynamic_Array_Type:

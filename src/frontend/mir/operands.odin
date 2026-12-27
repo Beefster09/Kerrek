@@ -326,3 +326,42 @@ _wri2base :: proc(x: Writable) -> Place_Base {
 
 	unreachable()
 }
+
+get_int :: proc {
+	_const_get_int,
+}
+_const_get_int :: proc(constant: Constant) -> Maybe(int) {
+	switch c in constant {
+	case i128:
+		return int(c)
+	case i64:
+		return int(c)
+	case i32:
+		return int(c)
+	case i16:
+		return int(c)
+	case i8:
+		return int(c)
+	case u128:
+		return int(c)
+	case u64:
+		return int(c)
+	case u32:
+		return int(c)
+	case u16:
+		return int(c)
+	case u8:
+		return int(c)
+	case f64:
+		return nil
+	case f32:
+		return nil
+	case f16:
+		return nil
+	case bool:
+		return nil
+	case string:
+		return nil
+	}
+	return nil
+}
