@@ -1,6 +1,7 @@
 import core::bootstrap/clib;
 import core::runtime;
 import std::fmt;
+import std::strconv;
 
 func main() {
 	fmt.print_string("Haldo");
@@ -9,4 +10,5 @@ func main() {
 		fmt.print_string(arg);
 	}
 	fmt.print_string("\n");
+	fmt.print_string(strconv.int_to_str(4529347));
 }

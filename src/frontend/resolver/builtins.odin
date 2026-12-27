@@ -93,8 +93,10 @@ Builtin_Namespace :: enum {
 	Unsafe,
 	Floats,
 	Bits,
-	RTTI,
+	Atomic,
 	SIMD,
+	CTTI,
+	RTTI,
 }
 NOT_A_BUILTIN :: Builtin_Namespace(-1)
 
@@ -106,8 +108,10 @@ BUILTIN_NAMESPACE_PACKAGES := [Builtin_Namespace]struct {
 	.Unsafe  = {"unsafe", "unsafe"},
 	.Floats  = {"floats", "floats"},
 	.Bits    = {"bits", "bits"},
-	.RTTI    = {"rtti", "rtti"},
+	.Atomic  = {"atomic", "atomic"},
 	.SIMD    = {"simd", "simd"},
+	.CTTI    = {"ctti", "ctti"},
+	.RTTI    = {"rtti", "rtti"},
 }
 
 // Builtin symbol IDs are assigned from declaration order by initialize. This

@@ -15,6 +15,7 @@ struct RawString {
 }
 
 \\ TODO: ownership (RC preferred)
+\\ TODO: small string optimization (requires raw unions - probably @layout("union"))
 
 
 func raw_string_index(str: RawString, idx: Int) -> Byte {
@@ -64,13 +65,25 @@ func raw_string_from_cstring_nocopy_static(str: clib.CString) -> RawString {
 
 func raw_string_from_cstring(str: clib.CString) -> RawString {
 	let result: RawString = ...;
-	result.length = UInt64(clib.strlen(str));
-	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), clib.malloc(result.length));
+	let length = UInt64(clib.strlen(str));
+	result.length = bits.`or`(length, STRING_SHARED);
+	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), raw_alloc_rc(length));
 	_ = clib.memcpy(
 		unsafe.ptr_cast(unsafe.RawPtr, result.data),
 		unsafe.ptr_cast(unsafe.RawPtr, str),
 		result.length,
 	);
+	return result;
+}
+
+func raw_string_from_view(view: []Byte) -> RawString {
+	let result: RawString = ...;
+	let length = UInt64(len(view));
+	result.length = bits.`or`(length, STRING_SHARED);
+	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), raw_alloc_rc(length));
+	loop i, char in view {
+		unsafe.ptr_add(result.data, i)^ = char;
+	}
 	return result;
 }
 

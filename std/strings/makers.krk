@@ -1,0 +1,7 @@
+import core::bootstrap/clib;
+import core::runtime;
+import core::unsafe;
+
+func from_view(view: []Byte) -> String {
+	return unsafe.transmute(String, runtime.raw_string_from_view(view));
+}
