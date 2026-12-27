@@ -20,15 +20,15 @@ Rather, the goal is provide tools that allow you to encode your assumptions and 
 
 Business bugs are more important than memory safety bugs. One of the core goals is to make semantics obvious enough that a technical non-programmer would be able to audit code and logic for correctness. For instance, an accountant could come in and check that tax is calculated and rounded correctly and wouldn't have to know anything about the finer points of language semantics.
 
-Kerrek is not going to prevent every bug, but I hope to make it easier and more pleasant to write code that is both correct and performant. This language and its runtime aren't going to be as fast as the optimally produced C program and it isn't trying to be. It just wants to help you not trip over yourself and your team while making programs safer to evolve.
+Kerrek is not going to prevent every bug, but I hope to make it easier and more pleasant to write code that is both correct and performant. This language and its runtime aren't going to be as fast as the optimally produced C program and it isn't trying to be. It just wants to help you not trip over yourself, your team, and your AI agents while making programs safer to evolve.
 
 ## The path of least resistance is the correct one
 
 There are a lot of really powerful things that computers can do that will shoot you in the foot if you don't understand them.
 
-My goal is to make choosing those powerful things a deliberate decision. You can still shoot yourself in the foot if you want, but there's some friction you have to get through first.
+My goal is to make choosing those powerful things a deliberate decision. You can still shoot yourself in the foot if you want, but there is friction involved.
 
-The easiest thing to reach for should have the fewest footguns.
+Dangerous things should look ugly or sketchy, and safe things should look clean and pleasant. The path of least resistance should have the fewest footguns.
 
 ## Keep reasoning direct and local
 
@@ -54,17 +54,17 @@ There can still be some implicit or default behavior, and type inference is a th
 
 I thought about this for a while, and as much as I wanted to make semicolons optional at the end of the line, there are enough edge cases and possible issues it might invite that I decided to make semicolons required in most cases.
 
-# A new language? Now? In the age of agentic coding?
+# An aside on AI development
 
-I know some people have gotten it in their head that we don't need new programming languages anymore because LLMs have "solved programming" or some nonsense like that. They think that English is the hot new programming language and that we can directly output machine code from a spec. I have a whole rant why that doesn't work, but I'll set it aside and acknowlege that this language has to offer something of value to AI-augmented coding to have any chance at success and adoption in \<current year\>.
+This language is not explicitly or solely designed for LLMs. 2026 (the year I started working on this language) was a year with a lot of different ideas on where programming languages stand relative to AI. It ranged from "English is the new programming language" to "every program will ship with a proof of correctness". I am mindful of how people code with LLMs and the kinds of guardrails they want. On the other hand, I still think it is absolutely critical that code is readable because no amount of guardrails can ensure that the agent implemented what you intended.
 
-While it's not one of my primary goals, much of what this language does would be beneficial to agentic coding because it allows you to state and verify your assumptions around when data can be mutated and accessed, when functions can be called, and other little things which help to ensure your code is correct. And it does so with the intent of being *fast* by ensuring algorithmic complexity of static checks is linear. That matters a lot for iteration speed.
+I suppose I'm throwing my "prove the code is correct" hat into the ring with some of the features I've designed. However, I aim for a pragmatic level of verification that helps to aid nonlocal reasoning without a tremendous cost to compile time. Context and integration are the main limitations of LLMs and iteration speed helps a lot with agent loops.
 
 ## Couldn't a lot of this be a linter?
 
 Units, capabilities, and facts could likely be made into a linter...
 
-However, fixed point decimal has basically zero native support in most mainstream languages, which creates the temptation to reach for a float when dealing with money, which is wrong. Sometimes the language might have a standard arbitrary precision decimal type, but that typically comes with performance penalties and sometimes comes with poor ergonomics.
+However, fixed point decimal has basically zero native support in most mainstream languages, which creates the temptation to reach for a float when dealing with money, which is wrong. The language will probably have a standard arbitrary precision decimal type at some point in the future, but that typically comes with performance penalties and poor ergonomics.
 
 # Status / Roadmap
 
@@ -72,4 +72,4 @@ This compiler is in the early stages of experimentation and finding an identity.
 
 The goal for the first real functional version of the language is a C backend.
 
-The C backend will always be a thing, as it helps to ensure trust by being able to start with a known safe compiler and verifiable source code (though it will be ugly generated code) and bootstrap from there.
+The C backend will always be a thing, as it helps to ensure trust by being able to start with a known safe compiler and verifiable source code (though it will be ugly generated code with gotos) and bootstrap from there.
