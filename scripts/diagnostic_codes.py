@@ -118,6 +118,53 @@ def _metadata(lines: list[str]) -> dict[str, Metadata]:
     return result
 
 
+def _check_sorted(lines: list[str]) -> None:
+    phases = (*SECTION_FOR_ORIGIN.values(), "TEST")
+    sections = (
+        ("Code :: enum {", "Code_Metadata :: struct {", CODE_RE, True),
+        ("CODE_METADATA := [Code]Code_Metadata {", "_fmt_code :: proc", METADATA_RE, False),
+    )
+    for within_start, within_end, pattern, is_enum in sections:
+        start, end = _bounds(lines, within_start, within_end)
+        expected = ["TBD"]
+        heading_for = lambda phase: f"\t// == {phase} ==" if is_enum else f"\t// {phase}"
+        positions = {
+            phase: next(
+                (i for i in range(start, end) if lines[i].rstrip("\n") == heading_for(phase)),
+                None,
+            )
+            for phase in phases
+        }
+        if any(position is None for position in positions.values()):
+            raise ValueError("diagnostic phase sections are incomplete")
+        if list(positions.values()) != sorted(positions.values()):
+            raise ValueError("diagnostic phase sections are out of order")
+
+        for phase in phases:
+            phase_start = positions[phase]
+            phase_end = next(
+                (position for position in positions.values() if position > phase_start), end - 1
+            )
+            names = [
+                match.group(1)
+                for line in lines[phase_start + 1 : phase_end]
+                if (match := pattern.match(line.rstrip("\n")))
+            ]
+            if names != sorted(names):
+                raise ValueError(f"{phase} diagnostic codes are not alphabetically sorted")
+            expected.extend(names)
+
+        all_names = [
+            match.group(1)
+            for line in lines[start + 1 : end]
+            if (match := pattern.match(line.rstrip("\n")))
+        ]
+        if all_names[0:1] != ["TBD"] or all_names[-1:] != ["Test"]:
+            raise ValueError("TBD must be first and Test must be last")
+        if all_names != expected:
+            raise ValueError("diagnostic codes are not sorted by phase and enum name")
+
+
 def _comment_lines(summary: str) -> list[str]:
     return [f"\t// {summary}\n"]
 
@@ -151,7 +198,7 @@ def _synchronized(lines: list[str]) -> list[str]:
         summaries[name] = meta_summary if meta_summary is not None else code.summary
         if name != "TBD" and summaries[name] is None:
             raise ValueError(f"{name} has neither a summary nor a preceding comment")
-        if summaries[name] is not None and ("\n" in summaries[name] or "\r" in summaries[name]):
+        if (summary := summaries[name]) and ("\n" in summary or "\r" in summary):
             raise ValueError(f"{name} has a summary that does not fit on one line")
 
     replacements: list[tuple[int, int, list[str]]] = []
@@ -173,32 +220,44 @@ def _synchronized(lines: list[str]) -> list[str]:
     return result
 
 
-def _section_end(lines: list[str], section: str, within_start: str, within_end: str) -> int:
+def _section_insert_at(
+    lines: list[str], section: str, name: str, within_start: str, within_end: str
+) -> int:
     start, end = _bounds(lines, within_start, within_end)
     is_enum = within_start.startswith("Code ::")
     heading = f"\t// == {section} ==" if is_enum else f"\t// {section}"
     headings = {
-        f"\t// == {name} ==" if is_enum else f"\t// {name}"
-        for name in (*SECTION_FOR_ORIGIN.values(), "TEST")
+        f"\t// == {value} ==" if is_enum else f"\t// {value}"
+        for value in (*SECTION_FOR_ORIGIN.values(), "TEST")
     }
     try:
         section_start = next(i for i in range(start, end) if lines[i].rstrip("\n") == heading)
     except StopIteration as error:
         raise ValueError(f"could not find the {section!r} section") from error
-    insertion = next(
+
+    section_end = next(
         (i for i in range(section_start + 1, end) if lines[i].rstrip("\n") in headings),
         end - 1,
     )
-    while insertion > section_start + 1 and not lines[insertion - 1].strip():
-        insertion -= 1
-    return insertion
+    pattern = CODE_RE if is_enum else METADATA_RE
+    for i in range(section_start + 1, section_end):
+        match = pattern.match(lines[i].rstrip("\n"))
+        if match and match.group(1) > name:
+            if is_enum:
+                code = _codes(lines)[match.group(1)]
+                return code.comment_start if code.comment_start is not None else i
+            return i
+
+    while section_end > section_start + 1 and not lines[section_end - 1].strip():
+        section_end -= 1
+    return section_end
 
 
 def _insert_code(
     lines: list[str], name: str, origin: str, category: str, level: str, summary: str
 ) -> list[str]:
     if not re.fullmatch(r"[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*", name):
-        raise ValueError("code names must use Upper_Snake_Case")
+        raise ValueError("code names must use Ada_Case")
     if name in _codes(lines) or name in _metadata(lines):
         raise ValueError(f"{name} already exists")
     if not summary.strip():
@@ -207,11 +266,13 @@ def _insert_code(
         raise ValueError("summaries must fit on one line")
 
     section = SECTION_FOR_ORIGIN[origin]
-    enum_at = _section_end(lines, section, "Code :: enum {", "Code_Metadata :: struct {")
+    enum_at = _section_insert_at(
+        lines, section, name, "Code :: enum {", "Code_Metadata :: struct {"
+    )
     lines[enum_at:enum_at] = [*_comment_lines(summary), f"\t{name},\n"]
 
-    metadata_at = _section_end(
-        lines, section, "CODE_METADATA := [Code]Code_Metadata {", "_fmt_code :: proc"
+    metadata_at = _section_insert_at(
+        lines, section, name, "CODE_METADATA := [Code]Code_Metadata {", "_fmt_code :: proc"
     )
     fields = [f"\t\torigin = .{origin},\n"]
     if category != "General":
@@ -266,6 +327,7 @@ def main() -> int:
             if synchronized != original:
                 print(f"{args.path}: diagnostic comments and summaries are not synchronized", file=sys.stderr)
                 return 1
+            _check_sorted(original)
             return 0
 
         if args.command == "add":
