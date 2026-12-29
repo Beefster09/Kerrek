@@ -40,13 +40,6 @@ _func_def_or_sig :: proc(
 	error_type: ast.Type_Expression
 	fallible := false
 	if _just_match(ps, Punctuation.Arrow) {
-		start_span: ast.Span
-		if next, ok := _peek(ps); ok {
-			start_span = common.collapse_span(next.span)
-		} else {
-			_error_here(ps, "expected a return type here")
-			return nil
-		}
 
 		return_type := _type_expr(ps)
 		if return_type == nil {
@@ -58,14 +51,14 @@ _func_def_or_sig :: proc(
 
 		return_value = new(ast.Func_Return)
 		return_value^ = {
-			span = common.merge_spans(start_span, ast.span(unit)),
+			span = common.merge_spans(ast.span(return_type), ast.span(unit)),
 			type = return_type,
 			unit = unit,
 		}
 
 		if _just_match(ps, Punctuation.Bang) {
-			error_type = _type_expr(ps)
 			fallible = true
+			error_type = _type_expr(ps)
 		}
 	}
 

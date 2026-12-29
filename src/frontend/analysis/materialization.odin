@@ -104,7 +104,7 @@ materialize_value :: proc(
 
 	case exact.Rat:
 		ok := false
-		#partial switch t in real_type {
+		#partial switch t in underlying_type(real_type) {
 		case hir.Primitive_Type:
 			real_value, ok = _materialize_primitive_number(t, v)
 		case hir.Fixed_Decimal:
@@ -237,7 +237,7 @@ materialize_expression :: proc(
 	ts: ^Translation_State,
 	value: Eval_Result,
 	span: common.Span,
-	as_type: Comptime_Type,
+	as_type: Comptime_Type = nil,
 ) -> (
 	hir.Expression,
 	bool,

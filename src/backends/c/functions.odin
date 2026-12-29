@@ -320,6 +320,8 @@ _translate_terminator :: proc(b: ^Backend, end: mir.Terminator) {
 			_write_operand(b.w, term.value)
 		}
 	case mir.Fail:
+		// TODO: catch isn't implemented yet, so this calls abort() for now
+		io.write_string(b.w, "printf(\"fail statement encountered\"); abort()")
 	}
 	io.write_string(b.w, ";\n")
 }

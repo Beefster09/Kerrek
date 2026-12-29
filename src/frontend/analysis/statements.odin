@@ -153,6 +153,15 @@ build_block :: proc(
 			}
 
 			append(&body, ret)
+
+		case ^ast.Fail_Statement:
+			ret := _build_fail(ts, stmt, func, &locals)
+			if ret == nil {
+				all_ok = false
+				continue process_stmts
+			}
+
+			append(&body, ret)
 		}
 	}
 
@@ -791,7 +800,7 @@ _build_if_stmt :: proc(
 		alt = _build_if_stmt(ts, alt_src, func, scope)
 	}
 
-	if !cond_ok {
+	if !cond_ok || is_poison(cond) {
 		// error diagnostic already emitted
 		return nil
 	}
@@ -1530,4 +1539,72 @@ _build_return :: proc(
 	}
 
 	return ret
+}
+
+_build_fail :: proc(
+	ts: ^Translation_State,
+	stmt: ^ast.Fail_Statement,
+	func: ^resolver.Function,
+	scope: resolver.Scope,
+) -> ^hir.Fail_Statement {
+	fallible := .Fallible in func.hir.flags
+	if !fallible {
+		diagnostics.emit(
+			.Failed_Infallible_Function,
+			stmt.span,
+			"fail statement not allowed here; func '%s' is infallible",
+			func.name,
+		)
+		return nil
+	}
+	value: hir.Expression
+	type: hir.Type
+	unit: hir.Realized_Unit
+	has_value := false
+	if stmt.value != nil {
+		built, ok := build_expr(ts, stmt.value, scope, func.hir.err)
+		if _, is_poison := built.(^hir.Poison); !ok || is_poison {
+			return nil
+		}
+		value = built
+		type, _, has_value = hir.type_and_unit(built)
+		if !has_value {
+			diagnostics.emit(
+				.Invalid_Nullary_Expression,
+				ast.span(stmt.value),
+				"this expression does not return a value",
+			)
+			return nil
+		}
+	}
+
+	if has_value != (func.hir.err != nil) {
+		diagnostics.emit(
+			.Fail_Arity_Mismatch,
+			stmt.span,
+			"fail statement %s a value, but the func '%s' %s a value",
+			"produces" if has_value else "does not produce",
+			func.name,
+			"fails with" if (func.hir.err != nil) else "does not fail with",
+		)
+		return nil
+	}
+
+	if has_value && !_type_implicitly_converts(func.hir.err, type) {
+		diagnostics.emit(
+			.Fail_Type_Mismatch,
+			ast.span(stmt.value),
+			"this function should return a %s, this expression is a %s",
+			func.hir.err,
+			type,
+		)
+	}
+
+	fail := new(hir.Fail_Statement, ts.output.allocator)
+	fail^ = {
+		span  = stmt.span,
+		value = value,
+	}
+
+	return fail
 }

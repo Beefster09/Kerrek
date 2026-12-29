@@ -7,6 +7,7 @@ Statement :: union {
 	^Loop,
 	^Local_Variable,
 	^Return_Statement,
+	^Fail_Statement,
 	^Expr_Statement,
 	^Assign_Statement,
 	^Block,
@@ -22,6 +23,8 @@ statement_span :: proc "contextless" (stmt: Statement) -> Span {
 	case ^Local_Variable:
 		return stmt.span
 	case ^Return_Statement:
+		return stmt.span
+	case ^Fail_Statement:
 		return stmt.span
 	case ^Expr_Statement:
 		return stmt.span
@@ -53,6 +56,11 @@ Local_Var_Flag :: enum {
 }
 
 Return_Statement :: struct {
+	span:  Span,
+	value: Expression,
+}
+
+Fail_Statement :: struct {
 	span:  Span,
 	value: Expression,
 }

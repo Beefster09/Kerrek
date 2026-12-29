@@ -54,6 +54,15 @@ poison :: proc(ts: ^Translation_State, span: common.Span) -> ^hir.Poison {
 	return p
 }
 
+is_poison :: proc {
+	_expr_is_poison,
+}
+
+_expr_is_poison :: proc(expr: hir.Expression) -> bool {
+	_, is_poison := expr.(^hir.Poison)
+	return is_poison
+}
+
 ensure_once :: proc {
 	_eval_res_ensure_once,
 	_realized_ensure_once,

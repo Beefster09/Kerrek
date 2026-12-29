@@ -136,6 +136,7 @@ _match_any :: proc(ps: ^Parser_State, possibilities: ..union {
 		Punctuation,
 		Keyword,
 		Directive,
+		M,
 	}) -> (lexer.Token, bool) {
 	if #force_inline _would_match_any(ps, ..possibilities) {
 		result := ps.tokens[ps.cur_token]
@@ -180,6 +181,7 @@ _would_match_any :: proc(ps: ^Parser_State, possibilities: ..union {
 		Punctuation,
 		Keyword,
 		Directive,
+		M,
 	}) -> bool {
 
 	tok, exists := _peek(ps)
@@ -200,6 +202,25 @@ _would_match_any :: proc(ps: ^Parser_State, possibilities: ..union {
 		case Directive:
 			if tok.what == poss {
 				return true
+			}
+		case M:
+			switch poss {
+			case .Identifier:
+				if _, ok := tok.what.(Identifier); ok {
+					return true
+				}
+			case .String:
+				if _, ok := tok.what.(String); ok {
+					return true
+				}
+			case .Rune:
+				if _, ok := tok.what.(Rune); ok {
+					return true
+				}
+			case .Numeric:
+				if _, ok := tok.what.(Numeric); ok {
+					return true
+				}
 			}
 		}
 	}

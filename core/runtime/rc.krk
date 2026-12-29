@@ -1,26 +1,33 @@
 import core::bootstrap/clib;
 import core::unsafe;
 
-type RefCount = distinct Int64; \\ TODO: should be core::atomic.Int64
-const RC_ALIGN = 8;
+type RefCount = distinct Int64; \\ TODO: should be core::atomic.Atomic(Int64)
+const RC_ALIGN = sizeof(RefCount);
 
 
-\\ TODO: figure out how atomics will work
+\\ TODO: use atomics for refcounting
+
 func raw_alloc_rc(size: UInt64) -> unsafe.RawPtr {
 	let allocation = clib.calloc(size + RC_ALIGN, 1);
 	\\ atomic.init(allocation, 1);
-	return unsafe.ptr_add(allocation, Int64(RC_ALIGN));
+	return unsafe.ptr_add(allocation, RC_ALIGN);
 }
 
 func raw_inc_rc(ptr: unsafe.RawPtr) {
-	let rc_ptr = unsafe.ptr_add(ptr, Int64(-RC_ALIGN));
-	\\ TODO
+	let rc_ptr = unsafe.ptr_cast(
+		unsafe.Pointer(RefCount),
+		unsafe.ptr_add(ptr, -RC_ALIGN),
+	);
+	rc_ptr^ += 1;  \\ TODO: atomic.add()
 }
 
 func raw_dec_rc(ptr: unsafe.RawPtr) {
-	let rc_ptr = unsafe.ptr_add(ptr, Int64(-RC_ALIGN));
-	\\ TODO
-	\\ if rc == 0 {
-		\\ clib.free(ptr)
-	\\ }
+	let rc_ptr = unsafe.ptr_cast(
+		unsafe.Pointer(RefCount),
+		unsafe.ptr_add(ptr, -RC_ALIGN),
+	);
+	rc_ptr^ -= 1;  \\ TODO: atomic.add()
+	if rc_ptr^ <= 0 {
+		clib.free(ptr);
+	}
 }

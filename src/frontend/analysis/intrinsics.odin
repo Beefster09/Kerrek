@@ -230,10 +230,10 @@ _eval_intrinsic_call :: proc(
 			return hir.Expression(poison(ts, callish.span))
 		}
 
-		offset, offset_is_expr := arg_exprs[1].value.(hir.Expression)
+		offset, offset_mat_ok := materialize_expression(ts, arg_exprs[1].value, arg_exprs[1].span)
 		offset_type, _, offset_ok := hir.type_and_unit(offset)
 
-		if !offset_is_expr || !offset_ok || !is_integer(offset_type) {
+		if !offset_mat_ok || !offset_ok || !is_integer(offset_type) {
 			diag := diagnostics.emit(
 				.Argument_Type_Mismatch,
 				arg_exprs[1].span,

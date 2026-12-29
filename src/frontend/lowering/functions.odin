@@ -241,6 +241,15 @@ _lower_block :: proc(
 			_end_block(fb, mir.Return{value = result})
 			return
 
+		case ^hir.Fail_Statement:
+			result: mir.Operand
+			if stmt.value != nil {
+				result = _lower_expression(fb, stmt.value)
+			}
+			last_block = fb.current_block_id
+			_end_block(fb, mir.Fail{err = result})
+			return
+
 		case ^hir.Expr_Statement:
 			_lower_expression(fb, stmt.expr)
 

@@ -327,6 +327,8 @@ _poisoned_statement :: proc(stmt: hir.Statement) -> bool {
 		if _poisoned_expression(node.expr) || _poisoned_annotations(node.annotations) {return true}
 	case ^hir.Return_Statement:
 		if _poisoned_expression(node.value) {return true}
+	case ^hir.Fail_Statement:
+		if _poisoned_expression(node.value) {return true}
 	case ^hir.Expr_Statement:
 		if _poisoned_expression(node.expr) {return true}
 	case ^hir.Assign_Statement:

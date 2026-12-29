@@ -4,6 +4,7 @@ import "../../common"
 
 Statement :: union {
 	^Return_Statement,
+	^Fail_Statement,
 	^Expr_Statement,
 	^Assign_Statement,
 	^Compound_Assign_Statement,
@@ -21,6 +22,11 @@ Block :: struct {
 }
 
 Return_Statement :: struct {
+	span:  Span,
+	value: Expression,
+}
+
+Fail_Statement :: struct {
 	span:  Span,
 	value: Expression,
 }

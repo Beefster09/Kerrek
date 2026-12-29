@@ -204,6 +204,12 @@ Code :: enum {
 	Invalid_Loop_Range,
 	// a cast is technically valid but should be represented another way
 	Dubious_Cast,
+	// a fail statement was present in an infallible function
+	Failed_Infallible_Function,
+	// a fail statement has the wrong number of values
+	Fail_Arity_Mismatch,
+	// a fail statement has the wrong type of value
+	Fail_Type_Mismatch,
 	// == MISC ==
 
 	// this part of the compiler is not yet implemented
@@ -690,6 +696,21 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Semantic,
 		default_level = .Warning,
 		summary = "a cast is technically valid but should be represented another way",
+	},
+	.Failed_Infallible_Function = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a fail statement was present in an infallible function",
+	},
+	.Fail_Arity_Mismatch = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a fail statement has the wrong number of values",
+	},
+	.Fail_Type_Mismatch = {
+		origin = .Semantic,
+		default_level = .Error,
+		summary = "a fail statement has the wrong type of value",
 	},
 	// MISC
 	.Not_Implemented = {

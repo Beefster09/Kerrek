@@ -62,6 +62,20 @@ _statement :: proc(ps: ^Parser_State) -> ast.Statement {
 		}
 		stmt = ret
 
+	case Keyword.Fail:
+		ps.cur_token += 1
+		value := _expr(ps)
+		end_span := tok.span
+		if value != nil {
+			end_span = ast.expression_span(value)
+		}
+		ret := new(ast.Fail_Statement)
+		ret^ = {
+			span  = common.merge_spans(tok.span, end_span),
+			value = value,
+		}
+		stmt = ret
+
 	case Keyword.Let:
 		stmt = _const_or_var(ps, ast.Local_Variable)
 	case Keyword.Const:

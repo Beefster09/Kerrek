@@ -10,7 +10,6 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 	typ: ast.Type_Expression
 	tok, has_tok := _peek(ps)
 	if !has_tok {
-		_error_here(ps, "expected a type here")
 		return nil
 	}
 
@@ -69,7 +68,6 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 	}
 
 	if typ == nil {
-		_error_here(ps, "expected a type here")
 		return nil
 	}
 
@@ -77,7 +75,7 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 	for _just_match(ps, Punctuation.Tilde) {
 		tag, ok := _qualname(ps)
 		if !ok {
-			_error_here(ps, "expected a tag name here")
+			_error_here(ps, "expected a fact name here")
 			return nil
 		}
 		append(&tags, tag)

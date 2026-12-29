@@ -117,6 +117,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 		Keyword.Owned,
 		Keyword.Shared,
 		Keyword.Weak,
+		Keyword.Map,
 		Punctuation.Caret,
 		Punctuation.LSquare,
 		Punctuation.Question,

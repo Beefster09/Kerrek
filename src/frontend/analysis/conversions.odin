@@ -317,6 +317,10 @@ _flex_converts_to :: proc(flex: Flexible_Type, to: Comptime_Type) -> bool {
 
 	case hir.Type:
 		#partial switch concrete in dest {
+		case ^hir.Distinct_Type:
+			return _flex_converts_to(flex, concrete.underlying)
+		case ^hir.Tagged_Type:
+			return _flex_converts_to(flex, concrete.base)
 		case hir.Fixed_Decimal:
 			switch flex.affinity {
 			case .Unsigned_Integer, .Integer, .Decimal, .Rational:
