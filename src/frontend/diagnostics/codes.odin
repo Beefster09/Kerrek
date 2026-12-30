@@ -747,7 +747,11 @@ _fmt_code :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 	case 's':
 		code := (cast(^Code)arg.data)^
 		meta := CODE_METADATA[code]
-		fmt.fmt_string(fi, reflect.enum_name_from_value(code) or_else "???", verb)
+		stable_id := meta.stable_id
+		if stable_id == "" {
+			stable_id = reflect.enum_name_from_value(code) or_else "???"
+		}
+		fmt.fmt_string(fi, stable_id, verb)
 	case:
 		return false
 	}
@@ -757,5 +761,10 @@ _fmt_code :: proc(fi: ^fmt.Info, arg: any, verb: rune) -> bool {
 _marshal_code :: proc(w: io.Stream, v: any, opt: ^json.Marshal_Options) -> json.Marshal_Error {
 	assert(v.id == Code)
 	code := (cast(^Code)v.data)^
-	return json.marshal_to_writer(w, reflect.enum_name_from_value(code) or_else "???", opt^)
+	meta := CODE_METADATA[code]
+	stable_id := meta.stable_id
+	if stable_id == "" {
+		stable_id = reflect.enum_name_from_value(code) or_else "???"
+	}
+	return json.marshal_to_writer(w, stable_id, opt^)
 }

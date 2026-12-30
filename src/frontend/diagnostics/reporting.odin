@@ -27,7 +27,7 @@ Report_Config :: struct {
 }
 
 _report_format: Report_Format
-_report_theme: Color_Scheme
+_report_colors: Color_Scheme
 
 Color_Scheme :: struct #all_or_none {
 	levels:   [Level]string, // the color of the level and error code of each diagnostic
@@ -108,9 +108,9 @@ configure_reporting :: proc(conf: Report_Config) {
 		switch terminal.color_depth {
 		case .None:
 		case .Three_Bit:
-			_report_theme = DEFAULT_THEME_3BIT
+			_report_colors = DEFAULT_THEME_3BIT
 		case .Four_Bit, .Eight_Bit, .True_Color:
-			_report_theme = DEFAULT_THEME_4BIT
+			_report_colors = DEFAULT_THEME_4BIT
 		}
 	}
 }
@@ -164,30 +164,30 @@ report :: proc() -> (result: Report_Result) {
 		if result.warning_count > 0 {
 			fmt.eprintfln(
 				"%sencountered %d error%s and %d warning%s%s",
-				_report_theme.levels[.Error],
+				_report_colors.levels[.Error],
 				result.error_count,
 				"s" if result.error_count != 1 else "",
 				result.warning_count,
 				"s" if result.warning_count != 1 else "",
-				_report_theme.clear,
+				_report_colors.clear,
 			)
 		} else {
 			fmt.eprintfln(
 				"%sencountered %d error%s%s",
-				_report_theme.levels[.Error],
+				_report_colors.levels[.Error],
 				result.error_count,
 				"s" if result.error_count != 1 else "",
-				_report_theme.clear,
+				_report_colors.clear,
 			)
 		}
 		result.status = .Fatal
 	} else if result.warning_count > 0 {
 		fmt.eprintfln(
 			"%sencountered %d warning%s%s",
-			_report_theme.levels[.Warning],
+			_report_colors.levels[.Warning],
 			result.warning_count,
 			"s" if result.warning_count != 1 else "",
-			_report_theme.clear,
+			_report_colors.clear,
 		)
 	}
 
@@ -198,18 +198,23 @@ _report_pretty :: proc() {
 	for diag in _current_diagnostics {
 		fmt.eprintfln(
 			"%s%s (%s)%s: %s%s%s",
-			_report_theme.levels[diag.level],
+			_report_colors.levels[diag.level],
 			LEVEL_STRINGS[diag.level],
 			diag.code,
-			_report_theme.clear,
-			_report_theme.message,
+			_report_colors.clear,
+			_report_colors.message,
 			diag.message,
-			_report_theme.clear,
+			_report_colors.clear,
 		)
 		if diag.span.file != 0 {
 			sf, _ := common.load_source(diag.span.file)
 			if sf != nil {
-				fmt.eprintfln("\t%s@ %s%s", _report_theme.location, diag.span, _report_theme.clear)
+				fmt.eprintfln(
+					"\t%s@ %s%s",
+					_report_colors.location,
+					diag.span,
+					_report_colors.clear,
+				)
 				_render_span(sf, diag.span)
 
 				for addendum in diag.extra {
@@ -217,29 +222,29 @@ _report_pretty :: proc() {
 					case Note:
 						fmt.eprintfln(
 							"\t%s%s%s: %s%s%s",
-							_report_theme.label[a.disposition],
+							_report_colors.label[a.disposition],
 							a.label,
-							_report_theme.clear,
-							_report_theme.addendum,
+							_report_colors.clear,
+							_report_colors.addendum,
 							a.message,
-							_report_theme.clear,
+							_report_colors.clear,
 						)
 					case Reference:
 						fmt.eprintfln(
 							"\t%snote%s: %s%s%s",
-							_report_theme.label[.Neutral],
-							_report_theme.clear,
-							_report_theme.addendum,
+							_report_colors.label[.Neutral],
+							_report_colors.clear,
+							_report_colors.addendum,
 							a.message,
-							_report_theme.clear,
+							_report_colors.clear,
 						)
 						ref_sf, _ := common.load_source(a.span.file)
 						if ref_sf != nil {
 							fmt.eprintfln(
 								"\t\t%s@ %s%s",
-								_report_theme.location,
+								_report_colors.location,
 								diag.span,
-								_report_theme.clear,
+								_report_colors.clear,
 							)
 							_render_span(ref_sf, a.span, indent = 1)
 						}
@@ -268,15 +273,48 @@ _report_json :: proc() {
 
 CONTEXT_LINES :: 5
 
-MULTILINE_SPAN_TOP :: '╭'
-MULTILINE_SPAN_MIDDLE :: '│'
-MULTILINE_SPAN_BOTTOM :: '╰'
-MULTILINE_SPAN_TOP_RUNNER :: '╴'
-MULTILINE_SPAN_TOP_POINTER :: "┰──┄┄>"
-MULTILINE_SPAN_BOTTOM_RUNNER :: '─'
-MULTILINE_SPAN_BOTTOM_POINTER :: "┚"
+Span_Drawing_Components :: struct #all_or_none {
+	line_single:                        rune,
+	line_start, line_middle, line_end:  rune,
+	long_top, long_middle, long_bottom: rune,
+	top_runner, bottom_runner:          []rune,
+	top_pointer, bottom_pointer:        string,
+	gutter:                             string,
+}
 
-SINGLE_LINE_SPAN_POINTER :: '^'
+@(rodata)
+FANCY_SPAN_CHARS := Span_Drawing_Components {
+	line_single    = '↑',
+	line_start     = '┖',
+	line_middle    = '─',
+	line_end       = '┚',
+	long_top       = '╭',
+	long_middle    = '│',
+	long_bottom    = '╰',
+	top_runner     = {'╴'},
+	top_pointer    = "┰╶╶╶╶>",
+	bottom_runner  = {'─'},
+	bottom_pointer = "┚",
+	gutter         = "║",
+}
+
+@(rodata)
+ASCII_SPAN_CHARS := Span_Drawing_Components {
+	line_single    = '^',
+	line_start     = '^',
+	line_middle    = '~',
+	line_end       = '^',
+	long_top       = '+',
+	long_middle    = '|',
+	long_bottom    = '+',
+	top_runner     = {' ', '-'},
+	top_pointer    = "+ - ->",
+	bottom_runner  = {'-'},
+	bottom_pointer = "┚",
+	gutter         = " |",
+}
+
+_span_style := FANCY_SPAN_CHARS
 
 _render_span :: proc(sf: ^common.Source_File, span: common.Span, indent := 0) {
 	_line_arena: mem.Dynamic_Arena
@@ -304,11 +342,18 @@ _render_span :: proc(sf: ^common.Source_File, span: common.Span, indent := 0) {
 		for _ in len(expanded) - len(trimmed) ..< int(span.start.col) {
 			os.write_rune(os.stderr, ' ')
 		}
-		os.write_string(os.stderr, _report_theme.span)
-		for _ in 0 ..< max(1, span.end.col - span.start.col) {
-			os.write_rune(os.stderr, '^')
+		os.write_string(os.stderr, _report_colors.span)
+		span_width := max(1, span.end.col - span.start.col)
+		if span_width == 1 {
+			os.write_rune(os.stderr, _span_style.line_single)
+		} else {
+			os.write_rune(os.stderr, _span_style.line_start)
+			for _ in 1 ..< span_width - 1 {
+				os.write_rune(os.stderr, _span_style.line_middle)
+			}
+			os.write_rune(os.stderr, _span_style.line_end)
 		}
-		fmt.eprintln(_report_theme.clear)
+		fmt.eprintln(_report_colors.clear)
 	} else {
 		lines: [CONTEXT_LINES * 2 + 1]string
 		n_lines_snipped := max(int(n_lines) - len(lines), 0)
@@ -350,14 +395,13 @@ _render_span :: proc(sf: ^common.Source_File, span: common.Span, indent := 0) {
 
 		_render_gutter(' ', gutter_width, indent)
 
-		io.write_string(w, _report_theme.span)
-		io.write_rune(w, MULTILINE_SPAN_TOP)
-		for _ in 1 ..< span_run {
-			io.write_rune(w, MULTILINE_SPAN_TOP_RUNNER)
+		io.write_string(w, _report_colors.span)
+		io.write_rune(w, _span_style.long_top)
+		for i in 0 ..< max(1, span_run) {
+			io.write_rune(w, _span_style.top_runner[i % len(_span_style.top_runner)])
 		}
-		io.write_rune(w, MULTILINE_SPAN_TOP_RUNNER)
-		io.write_string(w, MULTILINE_SPAN_TOP_POINTER)
-		fmt.eprintln(_report_theme.clear)
+		io.write_string(w, _span_style.top_pointer)
+		fmt.eprintln(_report_colors.clear)
 
 		for i in 0 ..< l {
 			trimmed: string
@@ -375,26 +419,24 @@ _render_span :: proc(sf: ^common.Source_File, span: common.Span, indent := 0) {
 
 			fmt.eprintfln(
 				"%s%c%s %s",
-				_report_theme.span,
-				MULTILINE_SPAN_MIDDLE,
-				_report_theme.clear,
+				_report_colors.span,
+				_span_style.long_middle,
+				_report_colors.clear,
 				trimmed,
 			)
 		}
 
 		_render_gutter(' ', gutter_width, indent)
-		io.write_string(w, _report_theme.span)
-		io.write_rune(w, MULTILINE_SPAN_BOTTOM)
-		for _ in 2 ..< span_run {
-			io.write_rune(w, MULTILINE_SPAN_BOTTOM_RUNNER)
+		io.write_string(w, _report_colors.span)
+		io.write_rune(w, _span_style.long_bottom)
+		for i in 0 ..< span_run - 1 {
+			io.write_rune(w, _span_style.bottom_runner[i % len(_span_style.bottom_runner)])
 		}
-		io.write_rune(w, MULTILINE_SPAN_BOTTOM_RUNNER)
-		io.write_string(w, MULTILINE_SPAN_BOTTOM_POINTER)
-		fmt.eprintln(_report_theme.clear)
+		io.write_string(w, _span_style.bottom_pointer)
+		fmt.eprintln(_report_colors.clear)
 	}
 }
 
-GUTTER_SEP :: '║'
 _render_gutter :: proc(
 	prefix: $T,
 	width: int,
@@ -405,7 +447,7 @@ _render_gutter :: proc(
 	for _ in 0 ..< indent {
 		io.write_rune(w, '\t')
 	}
-	io.write_string(w, _report_theme.gutter)
+	io.write_string(w, _report_colors.gutter)
 
 	when T == rune {
 		for _ in 0 ..< width - unicode.normalized_east_asian_width(prefix) {
@@ -419,7 +461,7 @@ _render_gutter :: proc(
 		io.write_int(w, int(prefix))
 	}
 
-	io.write_rune(w, GUTTER_SEP)
+	io.write_string(w, _span_style.gutter)
 
-	io.write_string(w, _report_theme.clear)
+	io.write_string(w, _report_colors.clear)
 }
