@@ -34,20 +34,12 @@ _compound_unit :: proc(ps: ^Parser_State, required := false) -> ^ast.Compound_Un
 				if exp128, ok := exp.value.numerator.(i128); ok {
 					exponent = ast.Integer_Unit_Exponent{m[1].span, int(exp128)}
 				} else {
-					diagnostics.emit(
-						.Syntax_Error,
-						m[1].span,
-						"exponent is outside supported range",
-					)
+					_error_at(ps, m[1].span, "exponent is outside supported range")
 					return nil
 				}
 				comp_end = m[1].span.end
 			} else {
-				diagnostics.emit(
-					.Syntax_Error,
-					m[1].span,
-					"a decimal integer literal is required here",
-				)
+				_error_at(ps, m[1].span, "a decimal integer literal is required here")
 				return nil
 			}
 		} else if m, ok := _match(
@@ -72,11 +64,7 @@ _compound_unit :: proc(ps: ^Parser_State, required := false) -> ^ast.Compound_Un
 					small_num = int(num128)
 				} else {
 					in_range = false
-					diagnostics.emit(
-						.Syntax_Error,
-						m[2].span,
-						"exponent numerator is outside supported range",
-					)
+					_error_at(ps, m[2].span, "exponent numerator is outside supported range")
 				}
 
 				if den128, ok := den.value.numerator.(i128);
@@ -84,11 +72,7 @@ _compound_unit :: proc(ps: ^Parser_State, required := false) -> ^ast.Compound_Un
 					small_den = int(den128)
 				} else {
 					in_range = false
-					diagnostics.emit(
-						.Syntax_Error,
-						m[4].span,
-						"exponent denominator is outside supported range",
-					)
+					_error_at(ps, m[4].span, "exponent denominator is outside supported range")
 				}
 
 				if in_range {
@@ -101,8 +85,8 @@ _compound_unit :: proc(ps: ^Parser_State, required := false) -> ^ast.Compound_Un
 
 				comp_end = m[5].span.end
 			} else {
-				diagnostics.emit(
-					.Syntax_Error,
+				_error_at(
+					ps,
 					common.merge_spans(m[2].span, m[4].span),
 					"both the numerator and denominator here must be decimal integers",
 				)

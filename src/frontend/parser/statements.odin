@@ -98,7 +98,6 @@ _statement :: proc(ps: ^Parser_State) -> ast.Statement {
 		return stmt
 	}
 	_error_here(ps, "expected end of statement here")
-	_attempt_recovery(ps)
 	return nil
 }
 
@@ -106,7 +105,6 @@ _simple_stmt :: proc(ps: ^Parser_State) -> ast.Statement {
 	expr := _expr(ps)
 	if expr == nil {
 		_error_here(ps, "expected a simple statement here")
-		_attempt_recovery(ps)
 		return nil
 	}
 
@@ -118,7 +116,6 @@ _simple_stmt :: proc(ps: ^Parser_State) -> ast.Statement {
 			rhs := _expr(ps)
 			if rhs == nil {
 				_error_here(ps, "expected an expression here")
-				_attempt_recovery(ps)
 				return nil
 			}
 			assignment := new(ast.Compound_Assign_Statement)
@@ -136,7 +133,6 @@ _simple_stmt :: proc(ps: ^Parser_State) -> ast.Statement {
 		rvalue := _expr(ps)
 		if rvalue == nil {
 			_error_here(ps, "expected an expression here")
-			_attempt_recovery(ps)
 			return nil
 		}
 		assignment := new(ast.Assign_Statement)
@@ -231,6 +227,9 @@ _loop :: proc(ps: ^Parser_State) -> ast.Statement {
 		}
 
 		body := _block(ps)
+		if body == nil {
+			return nil
+		}
 
 		loop := new(ast.Each_Loop)
 		loop^ = {

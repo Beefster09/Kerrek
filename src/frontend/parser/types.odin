@@ -284,7 +284,7 @@ _pointer_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 	case Keyword.Weak:
 		ownership = .Weak
 	case:
-		diagnostics.emit(.Syntax_Error, prefix.span, "invalid prefix of pointer type")
+		_error_at(ps, prefix.span, "invalid prefix of pointer type")
 		return nil
 	}
 

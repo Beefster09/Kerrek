@@ -298,14 +298,7 @@ _end_of_statement :: proc(ps: ^Parser_State, _: ..struct{}, required := true) ->
 	return false
 }
 
-_attempt_recovery :: proc "contextless" (ps: ^Parser_State) {
-	for ps.cur_token < len(ps.tokens) {
-		tok := ps.tokens[ps.cur_token]
-		ps.cur_token += 1
-		if tok.what == Punctuation.Semicolon || tok.what == Punctuation.RCurly {
-			return
-		}
-	}
+_bail_out :: proc "contextless" (ps: ^Parser_State) {
 	ps.cur_token = len(ps.tokens)
 }
 
@@ -329,6 +322,9 @@ _attach_annotations :: proc(
 }
 
 _error_here :: proc(ps: ^Parser_State, format: string, args: ..any) -> ^diagnostics.Diagnostic {
+	if ps.error_count > 0 {
+		return nil
+	}
 	span: common.Span
 	if tok, ok := _peek(ps); ok {
 		span = tok.span
@@ -336,6 +332,21 @@ _error_here :: proc(ps: ^Parser_State, format: string, args: ..any) -> ^diagnost
 		span = common.collapse_span_to_end(ps.tokens[len(ps.tokens) - 1].span)
 	}
 	ps.error_count += 1
+	ps.cur_token = len(ps.tokens)
+	return diagnostics.emit_with_default_level(.Syntax_Error, span, format, ..args)
+}
+
+_error_at :: proc(
+	ps: ^Parser_State,
+	span: common.Span,
+	format: string,
+	args: ..any,
+) -> ^diagnostics.Diagnostic {
+	if ps.error_count > 0 {
+		return nil
+	}
+	ps.error_count += 1
+	ps.cur_token = len(ps.tokens)
 	return diagnostics.emit_with_default_level(.Syntax_Error, span, format, ..args)
 }
 
@@ -344,10 +355,14 @@ _error_before_here :: proc(
 	format: string,
 	args: ..any,
 ) -> ^diagnostics.Diagnostic {
+	if ps.error_count > 0 {
+		return nil
+	}
 	span: common.Span
 	if len(ps.tokens) > 0 {
 		span = common.collapse_span_to_end(ps.tokens[max(ps.cur_token - 1, 0)].span)
 	}
 	ps.error_count += 1
+	ps.cur_token = len(ps.tokens)
 	return diagnostics.emit_with_default_level(.Syntax_Error, span, format, ..args)
 }

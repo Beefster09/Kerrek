@@ -97,12 +97,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			_set_expression_span(inner, common.merge_spans(lparen[0].span, rparen[0].span))
 			atom = inner
 		} else {
-			diagnostics.emit(
-				.Syntax_Error,
-				lparen[0].span,
-				"parenthesized expression was not closed",
-			)
-			ps.error_count += 1
+			_error_at(ps, lparen[0].span, "parenthesized expression was not closed")
 			return nil
 		}
 	} else if ident, ok := _match1(ps, Identifier); ok {
@@ -495,14 +490,13 @@ _binop_expr :: proc(
 			}
 			info2 := BINOPS_PRECEDENCE[op2]
 			if info2.associativity == .None && info2.prec == prec1 {
-				diagnostics.emit(
-					.Syntax_Error,
+				_error_at(
+					ps,
 					op_tok2.span,
 					"operators %s and %s are not associative",
 					_operator_string(op_tok1),
 					_operator_string(op_tok2),
 				)
-				ps.error_count += 1
 				return nil
 			}
 			if !(info2.prec > prec1 || info2.associativity == .Right && info2.prec == prec1) {

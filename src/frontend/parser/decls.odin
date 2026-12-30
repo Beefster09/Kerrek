@@ -24,7 +24,6 @@ _const_or_var :: proc(
 	name_tok, ok := _match1(ps, Identifier)
 	if !ok {
 		_error_here(ps, "expected variable name here")
-		_attempt_recovery(ps)
 		return nil
 	}
 
@@ -47,7 +46,6 @@ _const_or_var :: proc(
 			parsed_unit := _compound_unit(ps)
 			if parsed_unit == nil {
 				_error_here(ps, "expected a unit here")
-				_attempt_recovery(ps)
 				return nil
 			}
 			unit = parsed_unit
@@ -73,7 +71,6 @@ _const_or_var :: proc(
 			value = _expr(ps)
 			if value == nil {
 				_error_here(ps, "expected an expression here")
-				_attempt_recovery(ps)
 				return nil
 			}
 		}
@@ -97,8 +94,7 @@ _const_or_var :: proc(
 	when CONST {
 		expr, has_expr := value.(ast.Expression)
 		if !has_expr || expr == nil {
-			diagnostics.emit(.Syntax_Error, name_tok.span, "constants must be given a value")
-			ps.error_count += 1
+			_error_at(ps, name_tok.span, "constants must be given a value")
 			return nil
 		}
 		decl := new(ast.Constant_Def)
@@ -123,8 +119,7 @@ _const_or_var :: proc(
 			return decl
 		} else {
 			if _, unbound := value.(ast.Unbound_Var); unbound {
-				diagnostics.emit(.Syntax_Error, end_span, "global variables cannot be unbound")
-				ps.error_count += 1
+				_error_at(ps, end_span, "global variables cannot be unbound")
 				return nil
 			}
 			expr, _ := value.(ast.Expression)
@@ -289,7 +284,6 @@ _unit_definition :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
 
 				conversion := _unit_conversion(ps)
 				if conversion == nil {
-					_attempt_recovery(ps)
 					return nil
 				}
 
@@ -322,13 +316,11 @@ _unit_definition :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
 			return decl
 		} else {
 			_error_before_here(ps, "expected '{{' or ';' here")
-			_attempt_recovery(ps)
 			return nil
 		}
 	}
 
 	_error_here(ps, "invalid form of unit declaration")
-	_attempt_recovery(ps)
 
 	return nil
 }
@@ -417,7 +409,6 @@ _unit_decl :: proc(ps: ^Parser_State) -> ast.Declared_Unit {
 		parsed_unit := _compound_unit(ps)
 		if parsed_unit == nil {
 			_error_here(ps, "expected a unit here")
-			_attempt_recovery(ps)
 			return nil
 		}
 		return parsed_unit

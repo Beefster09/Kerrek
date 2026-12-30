@@ -169,19 +169,20 @@ _foreign_block :: proc(ps: ^Parser_State) -> ^ast.Foreign_Block {
 			if fs != nil && _end_of_statement(ps) {
 				append(&funcs, fs)
 			} else {
-				_attempt_recovery(ps)
+				_bail_out(ps)
+				return nil
 			}
 		case Keyword.Let:
 			var := _const_or_var(ps, ast.Global_Variable)
 			if var != nil && _end_of_statement(ps) {
 				append(&vars, var)
 			} else {
-				_attempt_recovery(ps)
+				_bail_out(ps)
+				return nil
 			}
 		case Punctuation.At:
 			panic("TODO: annotations in foreign blocks")
 		case:
-			_attempt_recovery(ps)
 			return nil
 		}
 	}

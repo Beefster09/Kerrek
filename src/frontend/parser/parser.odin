@@ -92,6 +92,9 @@ _parse :: proc(ps: ^Parser_State, file: ^ast.File) -> Parse_Error {
 	declarations := make([dynamic]ast.Top_Level_Declaration, 0, 256, context.temp_allocator)
 
 	for node_raw in _toplevel_item(ps) {
+		if ps.error_count > 0 {
+			return .Syntax_Error
+		}
 		if node_raw == nil {
 			continue
 		}
@@ -180,7 +183,7 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 	case Punctuation.At:
 		anno := _annotation(ps)
 		if anno != nil {
-			_attempt_recovery(ps)
+			_bail_out(ps)
 		}
 		return anno, true
 
@@ -289,14 +292,8 @@ _toplevel_item :: proc(ps: ^Parser_State) -> (result: ast.Top_Level_Item, more: 
 		tok_str = fmt.tprintf("garbage: %s", what)
 	}
 
-	diagnostics.emit(
-		.Syntax_Error,
-		tok.span,
-		"expected a top-level declaration here but got %s",
-		tok_str,
-	)
-	ps.error_count += 1
-	ps.cur_token += 1
+	_error_at(ps, tok.span, "expected a top-level declaration here but got %s", tok_str)
+	ps.cur_token = len(ps.tokens)
 
 	return nil, true
 }
