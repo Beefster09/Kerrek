@@ -761,6 +761,13 @@ is_writable_here :: proc(
 			"intrinsic call results are not assignable",
 		)
 		return false
+	case ^hir.Recover_Expr:
+		diagnostics.emit(
+			.Invalid_Assign_Destination,
+			node.span,
+			"recover expressions are not assignable",
+		)
+		return false
 	case ^hir.Evaluate_Once:
 		return is_writable_here(ts, node.expr, func, scope)
 	case hir.Type:

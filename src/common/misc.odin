@@ -38,6 +38,12 @@ Loop_Condition_Position :: enum {
 	After,
 }
 
+Parameter_Flags :: bit_set[Parameter_Flag]
+Parameter_Flag :: enum {
+	Named_Only,
+	Variadic,
+}
+
 Unary_Op :: enum {
 	Positive = 1,
 	Negate,

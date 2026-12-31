@@ -348,7 +348,9 @@ evaluate :: proc(
 		return _eval_cast(ts, type, value, node.span, ast.span(node.expr))
 	case ^ast.Unit_Conversion_Expr:
 		return _not_implemented(ts, node)
-	case ^ast.Unit_Expr:
+	case ^ast.Aggregate_Expr:
+		return _not_implemented(ts, node)
+	case ^ast.Recover_Expr:
 		return _not_implemented(ts, node)
 	case ast.Type_Expression:
 		type, type_ok := build_type(ts, node, scope)

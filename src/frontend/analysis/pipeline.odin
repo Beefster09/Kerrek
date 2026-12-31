@@ -295,6 +295,14 @@ _poisoned_expression :: proc(expr: hir.Expression) -> bool {
 		for arg in node.args {if _poisoned_expression(arg) {return true}}
 	case ^hir.Intrinsic_Call_Expr:
 		for arg in node.args {if _poisoned_expression(arg) {return true}}
+	case ^hir.Recover_Expr:
+		if _poisoned_expression(node.expr) {return true}
+		switch on_fail in node.on_fail {
+		case hir.Expression:
+			return _poisoned_expression(on_fail)
+		case ^hir.Block:
+			return _poisoned_block(on_fail)
+		}
 	case ^hir.Var_Expr, ^hir.Const_Expr, ^hir.Static_Func_Expr, hir.Type:
 	case:
 	}

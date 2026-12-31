@@ -20,34 +20,69 @@ _expr :: proc(ps: ^Parser_State) -> ast.Expression {
 		return nil
 	}
 
-	if _just_match(ps, Keyword.Reinterpret, Keyword.Unit, Keyword.As) {
-		to_unit := _compound_unit(ps)
-		if to_unit == nil {
-			_error_here(ps, "expected a target unit for unit reinterpretation")
-			return expr
+	for {
+		if _just_match(ps, Keyword.Reinterpret, Keyword.Unit, Keyword.As) {
+			to_unit := _compound_unit(ps)
+			if to_unit == nil {
+				_error_here(ps, "expected a target unit for unit reinterpretation")
+				return nil
+			}
+			reinterpret := new(ast.Unit_Reinterpret_Expr)
+			reinterpret^ = {
+				span     = common.merge_spans(ast.span(expr), to_unit.span),
+				expr     = expr,
+				new_unit = to_unit,
+			}
+			expr = reinterpret
+			continue
 		}
-		reinterpret := new(ast.Unit_Reinterpret_Expr)
-		reinterpret^ = {
-			span     = common.merge_spans(ast.expression_span(expr), to_unit.span),
-			expr     = expr,
-			new_unit = to_unit,
-		}
-		return reinterpret
-	}
 
-	if _just_match(ps, Keyword.As) {
-		to_type := _type_expr(ps)
-		if to_type == nil {
-			_error_here(ps, "expected a target type for cast expression")
-			return expr
+		if _just_match(ps, Keyword.As) {
+			to_type := _type_expr(ps)
+			if to_type == nil {
+				_error_here(ps, "expected a target type for cast expression")
+				return nil
+			}
+			cast_expr := new(ast.Cast_Expr)
+			cast_expr^ = {
+				span = common.merge_spans(ast.span(expr), ast.span(to_type)),
+				expr = expr,
+				to   = to_type,
+			}
+			expr = cast_expr
+			continue
 		}
-		cast_expr := new(ast.Cast_Expr)
-		cast_expr^ = {
-			span = common.merge_spans(ast.expression_span(expr), ast.span(to_type)),
-			expr = expr,
-			to   = to_type,
+
+		if _just_match(ps, Keyword.Recover) {
+			on_fail_span: common.Span
+			on_fail: type_of(ast.Recover_Expr{}.on_fail)
+			if _would_match(ps, Punctuation.LCurly) {
+				block := _block(ps)
+				if block == nil {
+					return nil
+				}
+				on_fail = block
+				on_fail_span = block.span
+			} else {
+				alt := _expr(ps)
+				if alt == nil {
+					_error_here(ps, "expected an expression here")
+					return nil
+				}
+				on_fail = alt
+				on_fail_span = ast.span(alt)
+			}
+
+			recovery := new(ast.Recover_Expr)
+			recovery^ = {
+				span    = common.merge_spans(ast.span(expr), on_fail_span),
+				expr    = expr,
+				on_fail = on_fail,
+			}
+			continue
 		}
-		return cast_expr
+
+		break
 	}
 
 	return expr
@@ -84,9 +119,10 @@ _unary_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 }
 
 
-_expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
+_expr_atom :: proc(ps: ^Parser_State, allow_aggregate := true) -> ast.Expression {
 	atom: ast.Expression
 
+	suffix_agg_ok := allow_aggregate
 	if lparen, ok := _match(ps, Punctuation.LParen); ok {
 		inner := _expr(ps)
 		if inner == nil {
@@ -122,14 +158,25 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			_error_here(ps, "incomplete type")
 			return nil
 		}
-		atom = type
+		if allow_aggregate && _would_match(ps, Punctuation.LCurly) {
+			atom = _aggregate_expr(ps, type)
+		} else {
+			atom = type
+		}
+		suffix_agg_ok = false
+	} else if allow_aggregate && _would_match(ps, Punctuation.LCurly) {
+		atom = _aggregate_expr(ps)
+		suffix_agg_ok = false
 	} else {
 		atom = _literal_expr(ps)
+		suffix_agg_ok = false
 	}
 
 	if atom == nil {
 		return nil
 	}
+
+	// TODO: figure out how to make aggregate literals work in this rule of the parser
 
 	suffixes: for {
 		tok, ok := _peek(ps)
@@ -147,6 +194,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 				field = field_name,
 			}
 			atom = field_expr
+
 		case Punctuation.Caret:
 			ps.cur_token += 1
 			deref_expr := new(ast.Dereference_Expr)
@@ -155,6 +203,8 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 				expr = atom,
 			}
 			atom = deref_expr
+			suffix_agg_ok = false
+
 		case Punctuation.LParen:
 			args, span, ok := _arg_list(ps)
 			if !ok {
@@ -168,6 +218,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 				args   = args,
 			}
 			atom = callish_expr
+
 		case Punctuation.LSquare:
 			ps.cur_token += 1
 
@@ -201,6 +252,15 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 				args       = args[:],
 			}
 			atom = index_expr
+			suffix_agg_ok = false
+
+		case Punctuation.LCurly:
+			if !suffix_agg_ok {
+				break suffixes
+			}
+			atom := _aggregate_expr(ps, atom)
+			suffix_agg_ok = false
+
 		case:
 			break suffixes
 		}
@@ -343,6 +403,10 @@ _index_argument :: proc(ps: ^Parser_State) -> ast.Index_Argument {
 		assert(start != nil)
 		return start
 	}
+}
+
+_aggregate_expr :: proc(ps: ^Parser_State, type: ast.Expression = nil) -> ^ast.Aggregate_Expr {
+	panic("TODO: aggregate expr")
 }
 
 
@@ -595,7 +659,9 @@ _set_expression_span :: proc "contextless" (expr: ast.Expression, span: ast.Span
 		node.span = span
 	case ^ast.Callish_Expr:
 		node.span = span
-	case ^ast.Unit_Expr:
+	case ^ast.Aggregate_Expr:
+		node.span = span
+	case ^ast.Recover_Expr:
 		node.span = span
 	case ast.Type_Expression:
 		_set_type_span(node, span)

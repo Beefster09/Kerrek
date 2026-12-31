@@ -22,7 +22,8 @@ Expression :: union {
 	^Unit_Reinterpret_Expr,
 	^Index_Expr,
 	^Callish_Expr,
-	^Unit_Expr,
+	^Aggregate_Expr,
+	^Recover_Expr,
 	Type_Expression,
 }
 
@@ -140,9 +141,37 @@ Callish_Expr :: struct {
 	args:   []Argument,
 }
 
-Unit_Expr :: struct {
-	span: Span,
-	unit: ^Compound_Unit,
+Aggregate_Expr :: struct {
+	span:     Span,
+	type:     Expression,
+	elements: []Aggregate_Element,
+}
+
+Aggregate_Element :: union {
+	Expression,
+	Field_Element,
+	Mapping_Element,
+}
+
+Field_Element :: struct {
+	span:  Span,
+	field: Name,
+	value: Expression,
+}
+
+Mapping_Element :: struct {
+	span:  Span,
+	key:   Expression,
+	value: Expression,
+}
+
+Recover_Expr :: struct {
+	span:    Span,
+	expr:    Expression,
+	on_fail: union {
+		Expression,
+		^Block,
+	},
 }
 
 
@@ -182,7 +211,9 @@ expression_span :: proc "contextless" (expr: Expression) -> Span {
 		return expr.span
 	case ^Callish_Expr:
 		return expr.span
-	case ^Unit_Expr:
+	case ^Aggregate_Expr:
+		return expr.span
+	case ^Recover_Expr:
 		return expr.span
 	case Type_Expression:
 		return type_span(expr)

@@ -327,6 +327,8 @@ _lower_expression :: proc(fb: ^Func_Builder, expr: hir.Expression) -> mir.Operan
 			return nil
 		}
 
+	case ^hir.Recover_Expr:
+
 	case ^hir.Static_Call_Expr:
 		args := make([]mir.Operand, len(node.args))
 		for src_arg, i in node.args {

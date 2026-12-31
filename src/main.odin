@@ -65,7 +65,7 @@ _cmd_build :: proc(args: []string) {
 	}
 
 	if config.backend == "" {
-		config.backend = "c99"
+		config.backend = "c"
 	}
 
 	diag_cfg: diagnostics.Report_Config

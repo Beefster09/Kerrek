@@ -284,6 +284,7 @@ _unit_definition :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
 
 				conversion := _unit_conversion(ps)
 				if conversion == nil {
+					_bail_out(ps)
 					return nil
 				}
 

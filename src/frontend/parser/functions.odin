@@ -107,8 +107,27 @@ _param_list :: proc(ps: ^Parser_State) -> ([]^ast.Formal_Parameter, bool) {
 		return nil, false
 	}
 
+	variadic_seen := false
 	params := make([dynamic]^ast.Formal_Parameter)
-	for {
+	for !_would_match(ps, Punctuation.RParen) {
+		flags: ast.Parameter_Flags
+		if variadic_seen {
+			flags += {.Named_Only}
+		}
+
+		star, is_variadic := _match(ps, Punctuation.Star)
+		if is_variadic {
+			if variadic_seen {
+				_error_at(ps, star[0].span, "you cannot have more than one variadic parameter")
+				return nil, false
+			}
+			variadic_seen = true
+			flags += {.Variadic}
+			if _just_match(ps, Punctuation.Comma) {
+				continue
+			}
+		}
+
 		match, ok := _match(ps, M.Identifier, Punctuation.Colon)
 		if !ok {
 			break
@@ -128,11 +147,15 @@ _param_list :: proc(ps: ^Parser_State) -> ([]^ast.Formal_Parameter, bool) {
 
 		param := new(ast.Formal_Parameter)
 		param^ = {
-			span    = common.merge_spans(match[0].span, ast.span(param_type)),
+			span    = common.merge_spans(
+				star[0].span if is_variadic else match[0].span,
+				ast.span(param_type),
+			),
 			name    = _name(match[0]),
 			type    = param_type,
 			unit    = unit,
 			default = default,
+			flags   = flags,
 		}
 		append(&params, param)
 

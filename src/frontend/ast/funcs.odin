@@ -1,5 +1,7 @@
 package ast
 
+import "../../common"
+
 Func_Definition :: struct {
 	span:        Span,
 	name:        Name,
@@ -29,7 +31,10 @@ Formal_Parameter :: struct {
 	type:    Type_Expression,
 	unit:    Declared_Unit,
 	default: Expression,
+	flags:   Parameter_Flags,
 }
+
+Parameter_Flags :: common.Parameter_Flags
 
 Func_Return :: struct {
 	span: Span,

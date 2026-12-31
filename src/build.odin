@@ -38,6 +38,21 @@ when ODIN_DEBUG || ENABLE_PROFILE {
 	}
 }
 
+TABLE_CHARS :: table.Decorations {
+	"┌",
+	"┬",
+	"┐",
+	"├",
+	"┼",
+	"┤",
+	"└",
+	"┴",
+	"┘",
+	"│",
+	"─",
+}
+
+
 build :: proc(entry_point: string, backend_id: string = "c") {
 	when ODIN_DEBUG || ENABLE_PROFILE {
 		spall_ctx = spall.context_create("kerrek.spall")
@@ -121,7 +136,7 @@ build :: proc(entry_point: string, backend_id: string = "c") {
 		total_seconds := time.duration_seconds(total_time)
 
 		table.caption(&tbl, "build timing statistics")
-		table.row(&tbl, "total time", total_time, "")
+		table.header(&tbl, "", "time taken", "%time")
 		table.row(
 			&tbl,
 			"initialization",
@@ -160,12 +175,13 @@ build :: proc(entry_point: string, backend_id: string = "c") {
 			backend,
 			table.format(&tbl, "%.1f%%", 100 * time.duration_seconds(backend) / total_seconds),
 		)
+		table.row(&tbl, "TOTAL", total_time, "100%")
 
-		for r in 0 ..< 6 {
+		for r in 1 ..= 6 {
 			table.set_cell_alignment(&tbl, r, 1, .Right)
 			table.set_cell_alignment(&tbl, r, 2, .Right)
 		}
 
-		table.write_plain_table(os.to_writer(os.stderr), &tbl)
+		table.write_decorated_table(os.to_writer(os.stderr), &tbl, TABLE_CHARS)
 	}
 }

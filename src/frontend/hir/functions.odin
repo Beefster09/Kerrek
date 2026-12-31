@@ -2,6 +2,8 @@ package hir
 
 import "base:runtime"
 
+import "../../common"
+
 Func_Definition :: struct {
 	using header: _Symbol_Header,
 	params:       []^Formal_Parameter,
@@ -41,8 +43,10 @@ Formal_Parameter :: struct {
 	using _: _Symbol_Header,
 	type:    Type,
 	unit:    Realized_Unit,
-	default: ^Const_Expr,
+	default: Expression,
+	flags:   Parameter_Flags,
 }
+Parameter_Flags :: common.Parameter_Flags
 
 Func_Return :: struct {
 	span: Span,
