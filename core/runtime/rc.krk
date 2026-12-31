@@ -6,6 +6,7 @@ const RC_ALIGN = sizeof(RefCount);
 
 
 \\ TODO: use atomics for refcounting
+\\ TODO: proper alignment
 
 func raw_alloc_rc(size: UInt64) -> unsafe.RawPtr {
 	let allocation = clib.calloc(size + RC_ALIGN, 1);

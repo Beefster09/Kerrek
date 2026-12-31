@@ -6,33 +6,34 @@ import "../diagnostics"
 
 
 _block :: proc(ps: ^Parser_State) -> ^ast.Block {
-	begin, ok := _match(ps, Punctuation.LCurly)
-	if !ok {
+	begin, has_begin := _match(ps, Punctuation.LDSquare)
+	if !has_begin {
 		return nil
 	}
 
 	body := make([dynamic]ast.Statement)
-	for {
-		tok, has_token := _peek(ps)
-		if !has_token {
-			_error_before_here(ps, "block not closed")
-			return nil
-		}
-		if tok.what == Punctuation.RCurly {
-			ps.cur_token += 1
-			block := new(ast.Block)
-			block^ = {
-				span = common.merge_spans(begin[0].span, tok.span),
-				body = body[:],
-			}
-			return block
-		}
-
+	for _would_match(ps, Punctuation.RDSquare) {
 		stmt := _statement(ps)
 		if stmt != nil {
 			append(&body, stmt)
 		}
 	}
+
+	end, has_end := _match(ps, Punctuation.RDSquare)
+	if !has_end {
+		diag := _error_here(ps, "block was not closed")
+		if diag != nil {
+			diagnostics.reference(diag, begin[0].span, "the block was opened here")
+		}
+		return nil
+	}
+
+	block := new(ast.Block)
+	block^ = {
+		span = common.merge_spans(begin[0].span, end[0].span),
+		body = body[:],
+	}
+	return block
 }
 
 _statement :: proc(ps: ^Parser_State) -> ast.Statement {
@@ -47,6 +48,9 @@ _statement :: proc(ps: ^Parser_State) -> ast.Statement {
 		ps.cur_token += 1
 		diagnostics.emit(.Empty_Statement, common.collapse_span(tok.span), "empty statement")
 		return nil
+
+	case Punctuation.LDSquare:
+		return _block(ps)
 
 	case Keyword.Return:
 		ps.cur_token += 1
@@ -157,7 +161,16 @@ _if :: proc(ps: ^Parser_State) -> ^ast.If_Statement {
 	assert(ok && if_tok.what == Keyword.If)
 
 	condition := _expr(ps)
+	if condition == nil {
+		_error_here(ps, "expected a condition expression here")
+		return nil
+	}
+
 	body := _block(ps)
+	if body == nil {
+		return nil
+	}
+
 	alt: type_of(ast.If_Statement{}.alt)
 	end_span := body.span
 

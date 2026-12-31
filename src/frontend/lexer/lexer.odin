@@ -2,6 +2,7 @@ package lexer
 
 import "base:runtime"
 import "core:fmt"
+import "core:slice"
 import "core:strings"
 import "core:unicode"
 import "core:unicode/utf8"
@@ -164,17 +165,18 @@ tokenize :: proc(sf: ^common.Source_File) -> []Token {
 				span := common.cursor_to_span(cursor, len(ident), width)
 
 				what: Token_Data
-				is_keyword := false
 
-				for kw_str, keyword in KEYWORD_STRINGS {
-					if ident == kw_str {
-						what = keyword
-						is_keyword = true
-						break
-					}
-				}
+				kw_idx, is_keyword := slice.binary_search_by(
+					_keywords_sorted[:],
+					ident,
+					proc(x: _KW_Index_Entry, k: string) -> slice.Ordering {
+						return cast(slice.Ordering)strings.compare(x.str, k)
+					},
+				)
 
-				if what == nil {
+				if is_keyword {
+					what = _keywords_sorted[kw_idx].value
+				} else {
 					interned_ident, err := strings.intern_get(&common.ident_intern, ident)
 					assert(err == nil, "identifier intern failed")
 					what = Identifier(interned_ident)
@@ -192,7 +194,7 @@ tokenize :: proc(sf: ^common.Source_File) -> []Token {
 						)
 						diagnostics.suggest(
 							diag,
-							"put a space between %s and %s to make your intent clear",
+							"put a space between '%s' and '%s' to make your intent clear",
 							num.raw,
 							ident,
 						)

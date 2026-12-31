@@ -119,10 +119,9 @@ _unary_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 }
 
 
-_expr_atom :: proc(ps: ^Parser_State, allow_aggregate := true) -> ast.Expression {
+_expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 	atom: ast.Expression
 
-	suffix_agg_ok := allow_aggregate
 	if lparen, ok := _match(ps, Punctuation.LParen); ok {
 		inner := _expr(ps)
 		if inner == nil {
@@ -158,25 +157,22 @@ _expr_atom :: proc(ps: ^Parser_State, allow_aggregate := true) -> ast.Expression
 			_error_here(ps, "incomplete type")
 			return nil
 		}
-		if allow_aggregate && _would_match(ps, Punctuation.LCurly) {
+		if _would_match(ps, Punctuation.LCurly) {
 			atom = _aggregate_expr(ps, type)
 		} else {
 			atom = type
 		}
-		suffix_agg_ok = false
-	} else if allow_aggregate && _would_match(ps, Punctuation.LCurly) {
+	} else if _would_match(ps, Punctuation.LCurly) {
 		atom = _aggregate_expr(ps)
-		suffix_agg_ok = false
+	} else if _would_match(ps, Punctuation.LDSquare) {
+		atom = _block(ps)
 	} else {
 		atom = _literal_expr(ps)
-		suffix_agg_ok = false
 	}
 
 	if atom == nil {
 		return nil
 	}
-
-	// TODO: figure out how to make aggregate literals work in this rule of the parser
 
 	suffixes: for {
 		tok, ok := _peek(ps)
@@ -203,7 +199,6 @@ _expr_atom :: proc(ps: ^Parser_State, allow_aggregate := true) -> ast.Expression
 				expr = atom,
 			}
 			atom = deref_expr
-			suffix_agg_ok = false
 
 		case Punctuation.LParen:
 			args, span, ok := _arg_list(ps)
@@ -252,14 +247,9 @@ _expr_atom :: proc(ps: ^Parser_State, allow_aggregate := true) -> ast.Expression
 				args       = args[:],
 			}
 			atom = index_expr
-			suffix_agg_ok = false
 
 		case Punctuation.LCurly:
-			if !suffix_agg_ok {
-				break suffixes
-			}
 			atom := _aggregate_expr(ps, atom)
-			suffix_agg_ok = false
 
 		case:
 			break suffixes
@@ -406,7 +396,87 @@ _index_argument :: proc(ps: ^Parser_State) -> ast.Index_Argument {
 }
 
 _aggregate_expr :: proc(ps: ^Parser_State, type: ast.Expression = nil) -> ^ast.Aggregate_Expr {
-	panic("TODO: aggregate expr")
+	lb, has_lb := _match(ps, Punctuation.LCurly)
+	if !has_lb {
+		return nil
+	}
+
+	elements := make([dynamic]ast.Aggregate_Element)
+
+	for !_would_match(ps, Punctuation.RCurly) {
+		if m, ok := _match(ps, M.Identifier, Punctuation.Assign); ok {
+			value := _expr(ps)
+			if value == nil {
+				_error_here(ps, "expected a value expression here")
+				return nil
+			}
+			field_elem := new(ast.Field_Aggregate_Element)
+			field_elem^ = {
+				span  = common.merge_spans(m[0].span, ast.span(value)),
+				field = _name(m[0]),
+				value = value,
+			}
+			append(&elements, field_elem)
+		} else {
+			key_possibly := _expr(ps)
+			if key_possibly == nil {
+				_error_here(ps, "expected an aggregate element here")
+				return nil
+			}
+
+			if _would_match(ps, Punctuation.Assign) {
+				diag := _error_at(
+					ps,
+					ast.span(key_possibly),
+					"only plain identifiers are allowed to the left of the '=' in a field aggregate element",
+				)
+				if diag != nil {
+					diagnostics.suggest(
+						diag,
+						"perhaps you meant to denote a mapping element with '=>' instead?",
+					)
+				}
+				return nil
+			}
+
+			if _just_match(ps, Punctuation.FatArrow) {
+				value := _expr(ps)
+				if value == nil {
+					_error_here(ps, "expected a value expression here")
+				}
+
+				mapping_element := new(ast.Mapping_Aggregate_Element)
+				mapping_element^ = {
+					span  = common.merge_spans(ast.span(key_possibly), ast.span(value)),
+					key   = key_possibly,
+					value = value,
+				}
+				append(&elements, mapping_element)
+			} else {
+				append(&elements, key_possibly)
+			}
+		}
+
+		if !_just_match(ps, Punctuation.Comma) {
+			break
+		}
+	}
+
+	rb, has_rb := _match(ps, Punctuation.RCurly)
+	if !has_rb {
+		_error_here(ps, "expected '}' to end aggregate expression here")
+		return nil
+	}
+
+	shrink(&elements)
+
+	agg := new(ast.Aggregate_Expr)
+	agg^ = {
+		span     = common.merge_spans(lb[0].span, rb[0].span),
+		type     = type,
+		elements = elements[:],
+	}
+	return agg
 }
 
 
@@ -519,6 +589,7 @@ _binop_expr :: proc(
 	ps: ^Parser_State,
 	lhs: ast.Expression,
 	min_precedence := 0,
+	allow_aggregate := true,
 ) -> ast.Expression {
 	result := lhs
 	for {

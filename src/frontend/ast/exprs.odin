@@ -25,6 +25,7 @@ Expression :: union {
 	^Aggregate_Expr,
 	^Recover_Expr,
 	Type_Expression,
+	^Block,
 }
 
 Name_Expr :: struct {
@@ -149,17 +150,17 @@ Aggregate_Expr :: struct {
 
 Aggregate_Element :: union {
 	Expression,
-	Field_Element,
-	Mapping_Element,
+	^Field_Aggregate_Element,
+	^Mapping_Aggregate_Element,
 }
 
-Field_Element :: struct {
+Field_Aggregate_Element :: struct {
 	span:  Span,
 	field: Name,
 	value: Expression,
 }
 
-Mapping_Element :: struct {
+Mapping_Aggregate_Element :: struct {
 	span:  Span,
 	key:   Expression,
 	value: Expression,
@@ -168,10 +169,7 @@ Mapping_Element :: struct {
 Recover_Expr :: struct {
 	span:    Span,
 	expr:    Expression,
-	on_fail: union {
-		Expression,
-		^Block,
-	},
+	on_fail: Expression,
 }
 
 
@@ -217,6 +215,8 @@ expression_span :: proc "contextless" (expr: Expression) -> Span {
 		return expr.span
 	case Type_Expression:
 		return type_span(expr)
+	case ^Block:
+		return expr.span
 	}
 
 	return {}

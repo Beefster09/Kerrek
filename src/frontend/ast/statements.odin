@@ -5,6 +5,9 @@ import "../../common"
 Statement :: union {
 	^Return_Statement,
 	^Fail_Statement,
+	^Yield_Statement,
+	^Break_Statement,
+	^Continue_Statement,
 	^Expr_Statement,
 	^Assign_Statement,
 	^Compound_Assign_Statement,
@@ -29,6 +32,21 @@ Return_Statement :: struct {
 Fail_Statement :: struct {
 	span:  Span,
 	value: Expression,
+}
+
+Yield_Statement :: struct {
+	span:  Span,
+	value: Expression,
+}
+
+Break_Statement :: struct {
+	span:  Span,
+	label: Maybe(Name),
+}
+
+Continue_Statement :: struct {
+	span:  Span,
+	label: Maybe(Name),
 }
 
 Expr_Statement :: struct {

@@ -11,8 +11,7 @@ import "../diagnostics"
 
 _match_punctuation :: proc(cursor: common.Cursor, s: string) -> (Punctuation, int) {
 	range := _punct_first_char[s[0]]
-	// since the index is sorted, scanning the range backwards will prefer the longest match
-	#reverse for p in _punctuation_index_sorted[range.start:range.end] {
+	for p in _punctuation_index_sorted[range.start:range.end] {
 		if strings.starts_with(s, p.str) {
 			return p.punct, len(p.str)
 		}
