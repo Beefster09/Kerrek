@@ -68,7 +68,7 @@ Punctuation :: enum {
 	LSquare,
 	RSquare,
 	LDSquare,
-	RDSquare,
+	// RDSquare,  // excluded so that nested index expressions don't explode
 	LCurly,
 	RCurly,
 	Dot,
@@ -115,7 +115,7 @@ PUNCTUATION_STRINGS := [Punctuation]string {
 	.LSquare   = "[",
 	.RSquare   = "]",
 	.LDSquare  = "[[",
-	.RDSquare  = "]]",
+	// .RDSquare  = "]]",
 	.LCurly    = "{",
 	.RCurly    = "}",
 	.Dot       = ".",

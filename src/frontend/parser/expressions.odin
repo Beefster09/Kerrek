@@ -218,7 +218,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			ps.cur_token += 1
 
 			args := make([dynamic]ast.Index_Argument)
-			for {
+			for !_would_match(ps, Punctuation.RSquare) {
 				arg := _index_argument(ps)
 				if arg == nil {
 					return nil
@@ -226,10 +226,6 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 				append(&args, arg)
 
 				if !_just_match(ps, Punctuation.Comma) {
-					break
-				}
-
-				if _would_match(ps, Punctuation.RSquare) {
 					break
 				}
 			}
@@ -733,6 +729,8 @@ _set_expression_span :: proc "contextless" (expr: ast.Expression, span: ast.Span
 	case ^ast.Aggregate_Expr:
 		node.span = span
 	case ^ast.Recover_Expr:
+		node.span = span
+	case ^ast.Block:
 		node.span = span
 	case ast.Type_Expression:
 		_set_type_span(node, span)

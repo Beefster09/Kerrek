@@ -3,12 +3,12 @@ import core::runtime;
 import std::fmt;
 import std::strconv;
 
-func main() {
+func main() [[
 	fmt.print_string("Haldo");
-	loop arg in runtime.argv[1..] {
+	loop arg in runtime.argv[1..] [[
 		fmt.print_string(" ");
 		fmt.print_string(arg);
-	}
+	]]
 	fmt.print_string("\n");
 	fmt.print_string(strconv.int_to_str(4529347));
-}
+]]

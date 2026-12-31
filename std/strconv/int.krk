@@ -5,35 +5,35 @@ import std::strings;
 const LOWERCASE_DIGITS = "0123456789abcdefghijklmnopqprstuvwxyz";
 const UPPERCASE_DIGITS = "0123456789ABCDEFGHIJKLMNOPQPRSTUVWXYZ";
 
-func int_to_str(value: Int128, radix: Int = 10, upper: Boolean = false) -> String ! {
-	if radix < 2 or radix > 36 {
+func int_to_str(value: Int128, radix: Int = 10, upper: Boolean = false) -> String ! [[
+	if radix < 2 or radix > 36 [[
 		fail;
-	}
+	]]
 
 	let digits: [128]UInt8;
 	let x = abs(value);
 	let digit_count = 0;
-	loop {
+	loop [[
 		digits[digit_count] = UInt8(x % Int128(radix));
 		x //= Int128(radix);
 		digit_count += 1;
-	} while x > 0;
+	]] while x > 0;
 
 	let buffer: [129]Byte;
 	let digit_chars = LOWERCASE_DIGITS;
-	if upper {
+	if upper [[
 		digit_chars = UPPERCASE_DIGITS;
-	}
+	]]
 
-	loop out_idx in 1 ..= digit_count {
+	loop out_idx in 1 ..= digit_count [[
 		let in_idx = digit_count - out_idx;
 		buffer[out_idx] = digit_chars[digits[in_idx]];
-	}
+	]]
 	buffer[0] = '-';
 
 	return strings.from_view(buffer[1 * (value >= 0) .. digit_count + 1]);
-}
+]]
 
-func str_to_int(str: String, radix: Int = 10) -> Int128 ! {
+func str_to_int(str: String, radix: Int = 10) -> Int128 ! [[
 	return 0;
-}
+]]

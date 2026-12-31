@@ -162,6 +162,16 @@ build_block :: proc(
 			}
 
 			append(&body, ret)
+
+		case ^ast.Yield_Statement:
+			panic("TODO: yield")
+
+		case ^ast.Break_Statement:
+			panic("TODO: break")
+
+		case ^ast.Continue_Statement:
+			panic("TODO: continue")
+
 		}
 	}
 

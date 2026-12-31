@@ -12,34 +12,41 @@ _block :: proc(ps: ^Parser_State) -> ^ast.Block {
 	}
 
 	body := make([dynamic]ast.Statement)
-	for _would_match(ps, Punctuation.RDSquare) {
-		stmt := _statement(ps)
+	for !_would_match(ps, Punctuation.RSquare, Punctuation.RSquare) {
+		stmt, ok := _statement(ps)
+		if !ok {
+			_error_here(ps, "expected a statement here")
+			return nil
+		}
 		if stmt != nil {
 			append(&body, stmt)
 		}
 	}
 
-	end, has_end := _match(ps, Punctuation.RDSquare)
+	end, has_end := _match(ps, Punctuation.RSquare, Punctuation.RSquare)
 	if !has_end {
 		diag := _error_here(ps, "block was not closed")
 		if diag != nil {
-			diagnostics.reference(diag, begin[0].span, "the block was opened here")
+			diagnostics.reference(diag, begin[0].span, "the current block was opened here")
 		}
+		return nil
+	}; if end[0].span.start.offset + 1 != end[1].span.start.offset {
+		diag := _error_at(ps, end[0].span, "the ']]' must be together to close the block")
 		return nil
 	}
 
 	block := new(ast.Block)
 	block^ = {
-		span = common.merge_spans(begin[0].span, end[0].span),
+		span = common.merge_spans(begin[0].span, end[1].span),
 		body = body[:],
 	}
 	return block
 }
 
-_statement :: proc(ps: ^Parser_State) -> ast.Statement {
+_statement :: proc(ps: ^Parser_State) -> (ast.Statement, bool) {
 	tok, ok := _peek(ps)
 	if !ok {
-		return nil
+		return nil, false
 	}
 
 	stmt: ast.Statement
@@ -47,10 +54,11 @@ _statement :: proc(ps: ^Parser_State) -> ast.Statement {
 	case Punctuation.Semicolon:
 		ps.cur_token += 1
 		diagnostics.emit(.Empty_Statement, common.collapse_span(tok.span), "empty statement")
-		return nil
+		return nil, true
 
 	case Punctuation.LDSquare:
-		return _block(ps)
+		block := _block(ps)
+		return block, block != nil
 
 	case Keyword.Return:
 		ps.cur_token += 1
@@ -86,23 +94,26 @@ _statement :: proc(ps: ^Parser_State) -> ast.Statement {
 		stmt = _const_or_var(ps, ast.Constant_Def)
 
 	case Keyword.If:
-		return _if(ps)
+		ifs := _if(ps)
+		return ifs, ifs != nil
 
 	case Keyword.Loop:
-		return _loop(ps)
+		loop := _loop(ps)
+		return loop, loop != nil
 
 	case:
 		stmt = _simple_stmt(ps)
 	}
 
 	if stmt == nil {
-		return nil
+		return nil, false
 	}
-	if _end_of_statement(ps, required = false) {
-		return stmt
+
+	if _end_of_statement(ps) {
+		return stmt, true
 	}
-	_error_here(ps, "expected end of statement here")
-	return nil
+
+	return nil, false
 }
 
 _simple_stmt :: proc(ps: ^Parser_State) -> ast.Statement {
@@ -181,6 +192,9 @@ _if :: proc(ps: ^Parser_State) -> ^ast.If_Statement {
 			alt = alt_if
 		} else {
 			alt_block := _block(ps)
+			if alt_block == nil {
+				return nil
+			}
 			end_span = alt_block.span
 			alt = alt_block
 		}
@@ -281,7 +295,7 @@ _loop :: proc(ps: ^Parser_State) -> ast.Statement {
 	}
 
 	for more_ok && _just_match(ps, Keyword.Step) {
-		stmt := _statement(ps)
+		stmt := _simple_stmt(ps)
 		if stmt == nil {
 			return nil
 		}

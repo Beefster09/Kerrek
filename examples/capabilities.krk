@@ -13,7 +13,7 @@ struct Peasant {
 	mesh: [owned][3]Float64 requires! render
 }
 
-func main() {
+func main() [[
 	peasants := []Peasant{
 		{"Rather Dashing", {0, 0}, {}},
 		{"North", {0, 20}, {}},
@@ -21,27 +21,27 @@ func main() {
 		{"Dennis", {100, 150}, {}},
 	}
 
-	with capability physics {
+	with capability physics [[
 		do_physics(peasants)
-	}
+	]]
 
-	with capability render {
+	with capability render [[
 		render_peasants(peasants)
-	}
-}
+	]]
+]]
 
 func do_physics(peasants: []Peasant)
 	requires physics
-{
-	for peasant in peasants {
+[[
+	for peasant in peasants [[
 		peasant.position += {0.123, 0.456}
-	}
-}
+	]]
+]]
 
 func render_peasants(peasants: []Peasant)
 	requires render
-{
-	for peasant in peasants {
+[[
+	for peasant in peasants [[
 		println(peasant)
-	}
-}
+	]]
+]]

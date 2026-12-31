@@ -3,25 +3,25 @@ import std::dec;
 import std::fmt;
 import std::strconv;
 
-func main() {
+func main() [[
 	let subtotal: Decimal(12, 2);
-	loop arg in runtime.argv[1..] {
-		subtotal += strconv.parse_decimal(arg) as Decimal(12, 2) recover {
+	loop arg in runtime.argv[1..] [[
+		subtotal += strconv.parse_decimal(arg) as Decimal(12, 2) recover [[
 			fmt.println("invalid price:", arg);
 			runtime.exit(1);
-		};
-	}
+		]];
+	]]
 
 	fmt.printfln("subtotal: ${}", subtotal);
 
-	if subtotal <= 0 {
+	if subtotal <= 0 [[
 		fmt.println("hmm there is nothing to tip...");
 		runtime.exit(0);
-	}
+	]]
 
-	loop tip_rate in ([]Decimal(2, 2){0.15, 0.18, 0.20, 0.22, 0.25}) {
+	loop tip_rate in ([]Decimal(2, 2){0.15, 0.18, 0.20, 0.22, 0.25}) [[
 		let tip = dec.round_half_even(subtotal * tip, 2);
 		let total = subtotal + tip;
 		fmt.printfln("tip @ {%}: ${} (total: ${})", tip_rate, tip, total);
-	}
-}
+	]]
+]]

@@ -66,11 +66,11 @@ _func_def_or_sig :: proc(
 
 	when T == ast.Func_Definition {
 		body := _block(ps)
-		_end_of_statement(ps, required = false)
 		if body == nil {
 			_error_here(ps, "function body required")
 			return nil
 		}
+		_end_of_statement(ps, required = false)
 
 		function := new(ast.Func_Definition)
 		function^ = {

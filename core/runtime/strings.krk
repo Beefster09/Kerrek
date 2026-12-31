@@ -18,30 +18,30 @@ struct RawString {
 \\ TODO: small string optimization (requires raw unions - probably @layout("union"))
 
 
-func raw_string_index(str: RawString, idx: Int) -> Byte {
+func raw_string_index(str: RawString, idx: Int) -> Byte [[
 	\\ TODO: bounds checking
 	return unsafe.ptr_add(str.data, idx)^;
-}
+]]
 
-func raw_string_len(str: RawString) -> Int {
+func raw_string_len(str: RawString) -> Int [[
 	return Int(bits.`and`(str.length, STRING_LENGTH_MASK));
-}
+]]
 
-func raw_string_slice(str: RawString, start: Int, end: Int, interval: Int) -> RawString {
+func raw_string_slice(str: RawString, start: Int, end: Int, interval: Int) -> RawString [[
 	\\ TODO: bounds checking
 	let result: RawString = ...;
 	result.length = UInt64((end - start) // abs(interval));
 	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), clib.malloc(result.length));
 
 	\\ fast path
-	if interval == 1 {
+	if interval == 1 [[
 		_ = clib.memcpy(
 			unsafe.ptr_cast(unsafe.RawPtr, result.data),
 			unsafe.ptr_cast(unsafe.RawPtr, str.data),
 			result.length,
 		);
 		return result;
-	}
+	]]
 
 	loop
 		let old_idx = start,
@@ -49,21 +49,21 @@ func raw_string_slice(str: RawString, start: Int, end: Int, interval: Int) -> Ra
 		while old_idx < end,
 		step old_idx += interval,
 		step new_idx += 1,
-	{
+	[[
 		unsafe.ptr_add(result.data, new_idx)^ = unsafe.ptr_add(str.data, old_idx)^;
-	}
+	]]
 
 	return result;
-}
+]]
 
-func raw_string_from_cstring_nocopy_static(str: clib.CString) -> RawString {
+func raw_string_from_cstring_nocopy_static(str: clib.CString) -> RawString [[
 	let result: RawString = ...;
 	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), str);
 	result.length = bits.`or`(UInt64(clib.strlen(str)), STRING_STATIC);
 	return result;
-}
+]]
 
-func raw_string_from_cstring(str: clib.CString) -> RawString {
+func raw_string_from_cstring(str: clib.CString) -> RawString [[
 	let result: RawString = ...;
 	let length = UInt64(clib.strlen(str));
 	result.length = bits.`or`(length, STRING_SHARED);
@@ -74,50 +74,50 @@ func raw_string_from_cstring(str: clib.CString) -> RawString {
 		result.length,
 	);
 	return result;
-}
+]]
 
-func raw_string_from_view(view: []Byte) -> RawString {
+func raw_string_from_view(view: []Byte) -> RawString [[
 	let result: RawString = ...;
 	let length = UInt64(len(view));
 	result.length = bits.`or`(length, STRING_SHARED);
 	result.data = unsafe.ptr_cast(unsafe.Pointer(Byte), raw_alloc_rc(length));
-	loop i, char in view {
+	loop i, char in view [[
 		unsafe.ptr_add(result.data, i)^ = char;
-	}
+	]]
 	return result;
-}
+]]
 
-func string_cmp(a: String, b: String) -> Int {
-	loop i in min(len(a), len(b)) {
-		if a[i] < b[i] {
+func string_cmp(a: String, b: String) -> Int [[
+	loop i in min(len(a), len(b)) [[
+		if a[i] < b[i] [[
 			return -1;
-		}
-		if a[i] > b[i] {
+		]]
+		if a[i] > b[i] [[
 			return 1;
-		}
-	}
+		]]
+	]]
 
-	if len(a) < len(b) {
+	if len(a) < len(b) [[
 		return -1;
-	}
+	]]
 
-	if len(a) > len(b) {
+	if len(a) > len(b) [[
 		return 1;
-	}
+	]]
 
 	return 0;
-}
+]]
 
-func string_eq(a: String, b: String) -> Boolean {
-	if len(a) != len(b) {
+func string_eq(a: String, b: String) -> Boolean [[
+	if len(a) != len(b) [[
 		return false;
-	}
+	]]
 
-	loop i in min(len(a), len(b)) {
-		if a[i] != b[i] {
+	loop i in min(len(a), len(b)) [[
+		if a[i] != b[i] [[
 			return false;
-		}
-	}
+		]]
+	]]
 
 	return true;
-}
+]]

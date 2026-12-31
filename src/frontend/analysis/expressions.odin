@@ -352,6 +352,8 @@ evaluate :: proc(
 		return _not_implemented(ts, node)
 	case ^ast.Recover_Expr:
 		return _not_implemented(ts, node)
+	case ^ast.Block:
+		return _not_implemented(ts, node)
 	case ast.Type_Expression:
 		type, type_ok := build_type(ts, node, scope)
 		if !type_ok {

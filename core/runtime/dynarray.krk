@@ -9,12 +9,12 @@ struct RawDynamicArray {
 
 const INITIAL_DYNARRAY_CAP = 8;
 
-func raw_dynarr_reserve(arr: ^RawDynamicArray, new_capacity: UInt64, elem_size: UInt64) {
-	if new_capacity > arr.capacity {
-		if arr.data == nil {
+func raw_dynarr_reserve(arr: ^RawDynamicArray, new_capacity: UInt64, elem_size: UInt64) [[
+	if new_capacity > arr.capacity [[
+		if arr.data == nil [[
 			arr.data = clib.calloc(new_capacity, elem_size);
-		}
-		else {
+		]]
+		else [[
 			let old_cap = arr.capacity;
 			arr.data = clib.realloc(arr.data, new_capacity * elem_size);
 			_ = clib.memset(
@@ -22,46 +22,48 @@ func raw_dynarr_reserve(arr: ^RawDynamicArray, new_capacity: UInt64, elem_size: 
 				0,
 				(new_capacity - old_cap) * elem_size,
 			);
-		}
-	}
-}
+		]]
+	]]
+]]
 
-func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UInt64) {
-	if arr.length + 1 > arr.capacity {
+func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UInt64) [[
+	if arr.length + 1 > arr.capacity [[
 		raw_dynarr_reserve(arr, max(arr.capacity * 2, INITIAL_DYNARRAY_CAP), elem_size);
-	}
+	]]
 
 	let dest = unsafe.ptr_add(arr.data, arr.length * elem_size);
 	_ = clib.memcpy(dest, new, elem_size);
-}
+]]
 
-func raw_dynarr_len(arr: RawDynamicArray) -> Int {
+func raw_dynarr_len(arr: RawDynamicArray) -> Int [[
 	return Int(arr.length);
-}
+]]
 
-func raw_dynarr_cap(arr: RawDynamicArray) -> Int {
+func raw_dynarr_cap(arr: RawDynamicArray) -> Int [[
 	return Int(arr.capacity);
-}
+]]
 
-func raw_dynarr_index(arr: RawDynamicArray, idx: Int, elem_size: UInt64) -> unsafe.RawPtr {
+func raw_dynarr_index(arr: RawDynamicArray, idx: Int, elem_size: UInt64) -> unsafe.RawPtr [[
 	\\ TODO: bounds checks
 	return unsafe.ptr_add(arr.data, UInt64(idx) * elem_size);
-}
+]]
 
-func raw_dynarr_slice(arr: RawDynamicArray, start: Int, end: Int, interval: Int, elem_size: UInt64) -> RawView1 {
+func raw_dynarr_slice(arr: RawDynamicArray, start: Int, end: Int, interval: Int, elem_size: UInt64) -> RawView1 [[
 	\\ TODO: bounds checks
 	let result: RawView1 = ...;
-	if interval > 0 {
+	if interval > 0 [[
 		result.data = unsafe.ptr_add(arr.data, UInt64(start) * elem_size);
 		result.size = UInt64((end - start) // interval);
 		result.stride = Int64(elem_size) * Int64(interval);
-	} else if interval < 0 {
+	]]
+	else if interval < 0 [[
 		result.data = unsafe.ptr_add(arr.data, UInt64(end + interval - 1) * elem_size);
 		result.size = UInt64((end - start) // -interval);
 		result.stride = Int64(elem_size) * Int64(interval);
-	} else {
+	]]
+	else [[
 		\\ panic()
 		return zero;
-	}
+	]]
 	return result;
-}
+]]
