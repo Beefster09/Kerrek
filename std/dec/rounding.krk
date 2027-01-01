@@ -1,0 +1,5 @@
+
+
+func round_half_even(value: Decimal($D, $S), $precision: Int) -> Decimal(D - S + precision, precision) [[
+	return 0;
+]]

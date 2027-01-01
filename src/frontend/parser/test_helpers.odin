@@ -112,8 +112,8 @@ _test_types_equal :: proc(left, right: ast.Type_Expression) -> bool {
 	case ^ast.Simple_Type:
 		other, ok := right.(^ast.Simple_Type)
 		return ok && _test_qualified_names_equal(node.type, other.type)
-	case ^ast.Type_With_Args:
-		other, ok := right.(^ast.Type_With_Args)
+	case ^ast.Parametric_Type:
+		other, ok := right.(^ast.Parametric_Type)
 		return(
 			ok &&
 			_test_qualified_names_equal(node.base, other.base) &&

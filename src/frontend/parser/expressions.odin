@@ -138,7 +138,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 		Punctuation.LSquare,
 		Punctuation.Question,
 	) {
-		type := _type_expr(ps)
+		type := _type_expr(ps, allow_parametrics = false)
 		if type == nil {
 			_error_here(ps, "incomplete type")
 			return nil

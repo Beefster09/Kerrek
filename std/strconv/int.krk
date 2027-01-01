@@ -5,9 +5,9 @@ import std::strings;
 const LOWERCASE_DIGITS = "0123456789abcdefghijklmnopqprstuvwxyz";
 const UPPERCASE_DIGITS = "0123456789ABCDEFGHIJKLMNOPQPRSTUVWXYZ";
 
-func int_to_str(value: Int128, radix: Int = 10, upper: Boolean = false) -> String ! [[
+func int_to_str(value: Int128, radix: Int = 10, upper: Boolean = false) -> String [[
 	if radix < 2 or radix > 36 [[
-		fail;
+		runtime.panic("invalid radix");
 	]]
 
 	let digits: [128]UInt8;
@@ -35,5 +35,8 @@ func int_to_str(value: Int128, radix: Int = 10, upper: Boolean = false) -> Strin
 ]]
 
 func str_to_int(str: String, radix: Int = 10) -> Int128 ! [[
-	return 0;
+	let result: Int128;
+
+
+	return result;
 ]]

@@ -126,6 +126,8 @@ _param_list :: proc(ps: ^Parser_State) -> ([]^ast.Formal_Parameter, bool) {
 			if _just_match(ps, Punctuation.Comma) {
 				continue
 			}
+		} else if _just_match(ps, Punctuation.Dollar) {
+			flags += {.Comptime}
 		}
 
 		match, ok := _match(ps, M.Identifier, Punctuation.Colon)

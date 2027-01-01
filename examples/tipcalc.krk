@@ -19,7 +19,7 @@ func main() [[
 		runtime.exit(0);
 	]]
 
-	loop tip_rate in ([]Decimal(2, 2){0.15, 0.18, 0.20, 0.22, 0.25}) [[
+	loop tip_rate in []Decimal(2, 2){0.15, 0.18, 0.20, 0.22, 0.25} [[
 		let tip = dec.round_half_even(subtotal * tip, 2);
 		let total = subtotal + tip;
 		fmt.printfln("tip @ {%}: ${} (total: ${})", tip_rate, tip, total);

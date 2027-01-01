@@ -6,7 +6,12 @@ import "../ast"
 import "../diagnostics"
 
 
-_type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expression {
+_type_expr :: proc(
+	ps: ^Parser_State,
+	_: ..struct{},
+	allow_parametrics := true,
+	allow_generics := false,
+) -> ast.Type_Expression {
 	typ: ast.Type_Expression
 	tok, has_tok := _peek(ps)
 	if !has_tok {
@@ -16,15 +21,32 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 	switch tok.what {
 	case Punctuation.Dollar:
 		if template, ok := _match(ps, Punctuation.Dollar, M.Identifier); ok {
+			bound: ast.Type_Expression
+			if _just_match(ps, Punctuation.Slash) {
+				bound = _type_expr(ps, allow_parametrics = true, allow_generics = true)
+			}
+
 			generic := new(ast.Generic_Type)
 			generic^ = {
-				span = common.merge_spans(template[0].span, template[1].span),
-				name = _name(template[1]),
+				span  = common.merge_spans(
+					template[0].span,
+					ast.span(bound) if bound != nil else template[1].span,
+				),
+				name  = _name(template[1]),
+				bound = bound,
 			}
 			typ = generic
-		}
-		if !allow_generics {
-			_error_here(ps, "generic types are not allowed here")
+
+			if !allow_generics {
+				diagnostics.emit(
+					.Invalid_Generic_Type,
+					generic.span,
+					"generic types are not allowed here",
+				)
+			}
+		} else {
+			_error_here(ps, "expected a $name here")
+			return nil
 		}
 
 	case Punctuation.Caret, Keyword.Owned, Keyword.Shared, Keyword.Weak:
@@ -38,7 +60,11 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 
 	case Punctuation.Question:
 		question, _ := _pop(ps)
-		inner := _type_expr(ps, allow_generics)
+		inner := _type_expr(
+			ps,
+			allow_generics = allow_generics,
+			allow_parametrics = allow_parametrics,
+		)
 		if inner != nil {
 			optional := new(ast.Optional_Type)
 			optional^ = {
@@ -52,7 +78,11 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 
 	case Punctuation.LParen:
 		lparen, _ := _pop(ps)
-		typ = _type_expr(ps, allow_generics)
+		typ = _type_expr(
+			ps,
+			allow_generics = allow_generics,
+			allow_parametrics = allow_parametrics,
+		)
 		if typ != nil {
 			if rparen, ok := _match(ps, Punctuation.RParen); ok {
 				_set_type_span(typ, common.merge_spans(lparen.span, rparen[0].span))
@@ -64,7 +94,11 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 		}
 
 	case:
-		typ = _type_atom(ps)
+		typ = _type_atom(
+			ps,
+			allow_parametrics = allow_parametrics,
+			allow_generics = allow_generics,
+		)
 	}
 
 	if typ == nil {
@@ -95,27 +129,29 @@ _type_expr :: proc(ps: ^Parser_State, allow_generics := false) -> ast.Type_Expre
 }
 
 
-_type_atom :: proc(ps: ^Parser_State) -> ast.Type_Expression {
+_type_atom :: proc(
+	ps: ^Parser_State,
+	_: ..struct{},
+	allow_parametrics := false,
+	allow_generics := false,
+) -> ast.Type_Expression {
 	qualname, ok := _qualname(ps)
 	if !ok {
 		return nil
 	}
 
-	if tail, ok := _peek(ps); ok {
-		switch tail.what {
-		case Punctuation.LParen:
-			args, span, ok := _arg_list(ps)
-			if !ok {
-				return nil
-			}
-			parametric := new(ast.Type_With_Args)
-			parametric^ = {
-				span = common.merge_spans(qualname.span, span),
-				base = qualname,
-				args = args,
-			}
-			return parametric
+	if allow_parametrics && _would_match(ps, Punctuation.LParen) {
+		args, span, ok := _type_arg_list(ps, allow_generics)
+		if !ok {
+			return nil
 		}
+		parametric := new(ast.Parametric_Type)
+		parametric^ = {
+			span = common.merge_spans(qualname.span, span),
+			base = qualname,
+			args = args,
+		}
+		return parametric
 	}
 
 	simple := new(ast.Simple_Type)
@@ -303,6 +339,85 @@ _pointer_type :: proc(ps: ^Parser_State) -> ast.Type_Expression {
 	return pointer
 }
 
+_type_arg_list :: proc(
+	ps: ^Parser_State,
+	allow_generics: bool,
+) -> (
+	[]ast.Argument,
+	common.Span,
+	bool,
+) {
+	lparen, lp_ok := _match(ps, Punctuation.LParen)
+	if !lp_ok {
+		return nil, {}, false
+	}
+
+	args := make([dynamic]ast.Argument)
+	for (_peek(ps) or_else {}).what != Punctuation.RParen {
+		name: Maybe(ast.Name)
+		if m, ok := _match(ps, M.Identifier, Punctuation.Assign); ok {
+			name = _name(m[0])
+		}
+
+		if template, ok := _match(ps, Punctuation.Dollar, M.Identifier); ok {
+			bound: ast.Type_Expression
+			if _just_match(ps, Punctuation.Slash) {
+				bound = _type_expr(ps, allow_generics = true)
+			}
+
+			generic := new(ast.Generic_Type)
+			generic^ = {
+				span  = common.merge_spans(
+					template[0].span,
+					ast.span(bound) if bound != nil else template[1].span,
+				),
+				name  = _name(template[1]),
+				bound = bound,
+			}
+
+			span := generic.span
+			if n, ok := name.?; ok {
+				span = common.merge_spans(n.span, span)
+			}
+			append(&args, ast.Argument{span, name, ast.Type_Expression(generic)})
+
+			if !allow_generics {
+				diagnostics.emit(
+					.Invalid_Generic_Type,
+					generic.span,
+					"generic types are not allowed here",
+				)
+			}
+
+		} else {
+			expr := _expr(ps)
+			if expr == nil {
+				_error_here(ps, "expected an expression here")
+				return nil, {}, false
+			}
+
+			span := ast.span(expr)
+			if n, ok := name.?; ok {
+				span = common.merge_spans(n.span, span)
+			}
+
+			append(&args, ast.Argument{span, name, expr})
+		}
+
+		if !_just_match(ps, Punctuation.Comma) {
+			if !_would_match(ps, Punctuation.RParen) {
+				_error_here(ps, "expected argument list to be closed")
+				return nil, {}, false
+			}
+		}
+	}
+	rparen, rp_ok := _match(ps, Punctuation.RParen)
+	assert(rp_ok)
+	shrink(&args)
+
+	return args[:], common.merge_spans(lparen[0].span, rparen[0].span), true
+}
+
 
 _type_span :: ast.type_span
 
@@ -311,7 +426,7 @@ _set_type_span :: proc "contextless" (typ: ast.Type_Expression, span: ast.Span) 
 	switch node in typ {
 	case ^ast.Simple_Type:
 		node.span = span
-	case ^ast.Type_With_Args:
+	case ^ast.Parametric_Type:
 		node.span = span
 	case ^ast.Generic_Type:
 		node.span = span

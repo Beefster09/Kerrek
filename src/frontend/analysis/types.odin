@@ -69,7 +69,7 @@ build_type :: proc(
 		diagnostics.emit(.Invalid_Type_Name, node.span, "'%s' names an incomplete type", node.type)
 
 
-	case ^ast.Type_With_Args:
+	case ^ast.Parametric_Type:
 		symbol := resolve(ts, scope, node.base)
 		builtin, is_builtin := symbol.(^resolver.Builtin)
 		if is_builtin && builtin.kind == .Parametric_Type {
@@ -250,7 +250,7 @@ _build_parametric_builtin_type :: proc(
 ) -> (
 	hir.Type,
 	bool,
-) where T == ast.Type_With_Args ||
+) where T == ast.Parametric_Type ||
 	T == ast.Callish_Expr {
 	assert(builtin.kind == .Parametric_Type)
 	#partial switch builtin.id {

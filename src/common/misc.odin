@@ -42,6 +42,7 @@ Parameter_Flags :: bit_set[Parameter_Flag]
 Parameter_Flag :: enum {
 	Named_Only,
 	Variadic,
+	Comptime,
 }
 
 Unary_Op :: enum {

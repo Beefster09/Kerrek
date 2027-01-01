@@ -28,6 +28,8 @@ Code :: enum {
 
 	// A standalone semicolon forms an empty statement.
 	Empty_Statement,
+	// generics were found in a place where they are not normally valid
+	Invalid_Generic_Type,
 	// An import is basically syntactically valid but doesn't make sense
 	Malformed_Import,
 	// The source does not conform to the language grammar.
@@ -275,6 +277,11 @@ CODE_METADATA := [Code]Code_Metadata {
 		origin = .Parser,
 		default_level = .Notice,
 		summary = "A standalone semicolon forms an empty statement.",
+	},
+	.Invalid_Generic_Type = {
+		origin = .Parser,
+		default_level = .Error,
+		summary = "generics were found in a place where they are not normally valid",
 	},
 	.Malformed_Import = {
 		origin = .Parser,

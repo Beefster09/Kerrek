@@ -2,6 +2,8 @@ package ast
 
 import "../../common"
 
+// type definitions
+
 Type_Alias :: struct {
 	span:        Span,
 	name:        Name,
@@ -58,9 +60,11 @@ Interface_Impl :: struct {
 	annotations: []^Annotation,
 }
 
+// type expressions
+
 Type_Expression :: union {
 	^Simple_Type,
-	^Type_With_Args,
+	^Parametric_Type,
 	^Generic_Type,
 	^Optional_Type,
 	^Pointer_Type,
@@ -70,37 +74,12 @@ Type_Expression :: union {
 	^Type_With_Tags,
 }
 
-type_span :: proc "contextless" (type: Type_Expression) -> Span {
-	switch type in type {
-	case ^Simple_Type:
-		return type.span
-	case ^Type_With_Args:
-		return type.span
-	case ^Generic_Type:
-		return type.span
-	case ^Optional_Type:
-		return type.span
-	case ^Pointer_Type:
-		return type.span
-	case ^Static_Array_Type:
-		return type.span
-	case ^Dynamic_Array_Type:
-		return type.span
-	case ^View_Type:
-		return type.span
-	case ^Type_With_Tags:
-		return type.span
-	}
-
-	return {}
-}
-
 Simple_Type :: struct {
 	span: Span,
 	type: Qualified_Name,
 }
 
-Type_With_Args :: struct {
+Parametric_Type :: struct {
 	span: Span,
 	base: Qualified_Name,
 	args: []Argument,
@@ -145,4 +124,30 @@ Type_With_Tags :: struct {
 	span: Span,
 	base: Type_Expression,
 	tags: []Qualified_Name,
+}
+
+
+type_span :: proc "contextless" (type: Type_Expression) -> Span {
+	switch type in type {
+	case ^Simple_Type:
+		return type.span
+	case ^Parametric_Type:
+		return type.span
+	case ^Generic_Type:
+		return type.span
+	case ^Optional_Type:
+		return type.span
+	case ^Pointer_Type:
+		return type.span
+	case ^Static_Array_Type:
+		return type.span
+	case ^Dynamic_Array_Type:
+		return type.span
+	case ^View_Type:
+		return type.span
+	case ^Type_With_Tags:
+		return type.span
+	}
+
+	return {}
 }
