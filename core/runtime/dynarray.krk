@@ -26,13 +26,13 @@ func raw_dynarr_reserve(arr: ^RawDynamicArray, new_capacity: UInt64, elem_size: 
 	]]
 ]]
 
-func raw_dynarr_append(arr: ^RawDynamicArray, new: unsafe.RawPtr, elem_size: UInt64) [[
+func raw_dynarr_append(arr: ^RawDynamicArray, item: unsafe.RawPtr, elem_size: UInt64) [[
 	if arr.length + 1 > arr.capacity [[
 		raw_dynarr_reserve(arr, max(arr.capacity * 2, INITIAL_DYNARRAY_CAP), elem_size);
 	]]
 
 	let dest = unsafe.ptr_add(arr.data, arr.length * elem_size);
-	_ = clib.memcpy(dest, new, elem_size);
+	_ = clib.memcpy(dest, item, elem_size);
 ]]
 
 func raw_dynarr_len(arr: RawDynamicArray) -> Int [[

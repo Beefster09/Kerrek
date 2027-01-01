@@ -30,8 +30,8 @@ _block :: proc(ps: ^Parser_State) -> ^ast.Block {
 			diagnostics.reference(diag, begin[0].span, "the current block was opened here")
 		}
 		return nil
-	}; if end[0].span.start.offset + 1 != end[1].span.start.offset {
-		diag := _error_at(ps, end[0].span, "the ']]' must be together to close the block")
+	}; if end[0].span.end.offset != end[1].span.start.offset {
+		diag := _error_at(ps, end[0].span, "the ']]' must be contiguous to close the block")
 		return nil
 	}
 
@@ -52,7 +52,7 @@ _statement :: proc(ps: ^Parser_State) -> (ast.Statement, bool) {
 	stmt: ast.Statement
 	switch tok.what {
 	case Punctuation.Semicolon:
-		ps.cur_token += 1
+		_advance(ps)
 		diagnostics.emit(.Empty_Statement, common.collapse_span(tok.span), "empty statement")
 		return nil, true
 
@@ -61,11 +61,11 @@ _statement :: proc(ps: ^Parser_State) -> (ast.Statement, bool) {
 		return block, block != nil
 
 	case Keyword.Return:
-		ps.cur_token += 1
+		_advance(ps)
 		value := _expr(ps)
 		end_span := tok.span
 		if value != nil {
-			end_span = ast.expression_span(value)
+			end_span = ast.span(value)
 		}
 		ret := new(ast.Return_Statement)
 		ret^ = {
@@ -74,12 +74,26 @@ _statement :: proc(ps: ^Parser_State) -> (ast.Statement, bool) {
 		}
 		stmt = ret
 
+	case Keyword.Yield:
+		_advance(ps)
+		value := _expr(ps)
+		if value == nil {
+			_error_here(ps, "expected an expression here")
+			return nil, false
+		}
+		ret := new(ast.Fail_Statement)
+		ret^ = {
+			span  = common.merge_spans(tok.span, ast.span(value)),
+			value = value,
+		}
+		stmt = ret
+
 	case Keyword.Fail:
-		ps.cur_token += 1
+		_advance(ps)
 		value := _expr(ps)
 		end_span := tok.span
 		if value != nil {
-			end_span = ast.expression_span(value)
+			end_span = ast.span(value)
 		}
 		ret := new(ast.Fail_Statement)
 		ret^ = {
@@ -87,6 +101,38 @@ _statement :: proc(ps: ^Parser_State) -> (ast.Statement, bool) {
 			value = value,
 		}
 		stmt = ret
+
+	case Keyword.Continue:
+		_advance(ps)
+		stmt_span := tok.span
+		label: Maybe(common.Name)
+		if n, ok := _match_typed(ps, Identifier); ok {
+			label = _name(n)
+			stmt_span = common.merge_spans(tok.span, label.?.span)
+		}
+
+		cont := new(ast.Continue_Statement)
+		cont^ = {
+			span  = stmt_span,
+			label = label,
+		}
+		stmt = cont
+
+	case Keyword.Break:
+		_advance(ps)
+		stmt_span := tok.span
+		label: Maybe(common.Name)
+		if n, ok := _match_typed(ps, Identifier); ok {
+			label = _name(n)
+			stmt_span = common.merge_spans(tok.span, label.?.span)
+		}
+
+		brk := new(ast.Break_Statement)
+		brk^ = {
+			span  = stmt_span,
+			label = label,
+		}
+		stmt = brk
 
 	case Keyword.Let:
 		stmt = _const_or_var(ps, ast.Local_Variable)
@@ -106,6 +152,7 @@ _statement :: proc(ps: ^Parser_State) -> (ast.Statement, bool) {
 	}
 
 	if stmt == nil {
+		_error_here(ps, "expected a statement here")
 		return nil, false
 	}
 
@@ -119,7 +166,6 @@ _statement :: proc(ps: ^Parser_State) -> (ast.Statement, bool) {
 _simple_stmt :: proc(ps: ^Parser_State) -> ast.Statement {
 	expr := _expr(ps)
 	if expr == nil {
-		_error_here(ps, "expected a simple statement here")
 		return nil
 	}
 
@@ -297,6 +343,7 @@ _loop :: proc(ps: ^Parser_State) -> ast.Statement {
 	for more_ok && _just_match(ps, Keyword.Step) {
 		stmt := _simple_stmt(ps)
 		if stmt == nil {
+			_error_here(ps, "expected a simple statement here")
 			return nil
 		}
 		append(&steps, stmt)
@@ -320,6 +367,7 @@ _loop :: proc(ps: ^Parser_State) -> ast.Statement {
 	for more_ok && _just_match(ps, Keyword.Step) {
 		stmt := _simple_stmt(ps)
 		if stmt == nil {
+			_error_here(ps, "expected a simple statement here")
 			return nil
 		}
 		append(&steps, stmt)

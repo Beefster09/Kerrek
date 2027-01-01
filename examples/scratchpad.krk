@@ -138,6 +138,22 @@ func main() [[
 
 
 func fhqwhgads() [[
+	let troggy = Trogdor {
+		beefy_arm = 1.23,
+		legs = 45,
+		wingalings = {3.1415, 2.717},
+		consummate_vs = 44,
+	};
+	let blah = {
+		"a" => 123,
+		"b",
+		'c' => 321,
+		1 => 55
+	};
+	let wah = [[
+		let p = 'p';
+		yield p;
+	]];
 	\\ let voxels: [#3][3]UInt8;
 	\\ let crazy: [#16; owned]String;
 	\\ let matrix: [4,4]Real32;
@@ -155,7 +171,7 @@ func burninate_peasants() [[
 
 struct Trogdor {
 	beefy_arm: Real32;
-	legs: Real32;
+	legs: Int32;
 	wingalings: [2]Real32;
 	consummate_vs: Int | count;
 }

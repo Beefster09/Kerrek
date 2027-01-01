@@ -800,7 +800,7 @@ _try_decimal_binop :: proc(
 		if result_scale < recommended_scale {
 			diag := diagnostics.emit(
 				.Dubious_Decimal_Scale,
-				binop.span,
+				binop.span, // FIXME: make this point at the declared type instead of the expression
 				"the decimal scale requested here is suspiciously coarse",
 			)
 			diagnostics.suggest(

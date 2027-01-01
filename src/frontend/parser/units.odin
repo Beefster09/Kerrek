@@ -9,7 +9,7 @@ _compound_unit :: proc(ps: ^Parser_State, required := false) -> ^ast.Compound_Un
 
 	if tok, ok := _peek(ps); ok {
 		if tnum, ok := tok.what.(Numeric); ok && tnum.raw == "1" {
-			ps.cur_token += 1
+			_advance(ps)
 			unit := new(ast.Compound_Unit)
 			unit^ = {
 				span        = common.merge_spans(tok.span, leading_hash[0].span) if is_absolute else tok.span,

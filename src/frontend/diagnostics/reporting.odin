@@ -216,38 +216,38 @@ _report_pretty :: proc() {
 					_report_colors.clear,
 				)
 				_render_span(sf, diag.span)
+			}
 
-				for addendum in diag.extra {
-					switch a in addendum {
-					case Note:
+			for addendum in diag.extra {
+				switch a in addendum {
+				case Note:
+					fmt.eprintfln(
+						"\t%s%s%s: %s%s%s",
+						_report_colors.label[a.disposition],
+						a.label,
+						_report_colors.clear,
+						_report_colors.addendum,
+						a.message,
+						_report_colors.clear,
+					)
+				case Reference:
+					fmt.eprintfln(
+						"\t%snote%s: %s%s%s",
+						_report_colors.label[.Neutral],
+						_report_colors.clear,
+						_report_colors.addendum,
+						a.message,
+						_report_colors.clear,
+					)
+					ref_sf, _ := common.load_source(a.span.file)
+					if ref_sf != nil {
 						fmt.eprintfln(
-							"\t%s%s%s: %s%s%s",
-							_report_colors.label[a.disposition],
-							a.label,
-							_report_colors.clear,
-							_report_colors.addendum,
-							a.message,
+							"\t\t%s@ %s%s",
+							_report_colors.location,
+							diag.span,
 							_report_colors.clear,
 						)
-					case Reference:
-						fmt.eprintfln(
-							"\t%snote%s: %s%s%s",
-							_report_colors.label[.Neutral],
-							_report_colors.clear,
-							_report_colors.addendum,
-							a.message,
-							_report_colors.clear,
-						)
-						ref_sf, _ := common.load_source(a.span.file)
-						if ref_sf != nil {
-							fmt.eprintfln(
-								"\t\t%s@ %s%s",
-								_report_colors.location,
-								diag.span,
-								_report_colors.clear,
-							)
-							_render_span(ref_sf, a.span, indent = 1)
-						}
+						_render_span(ref_sf, a.span, indent = 1)
 					}
 				}
 			}
@@ -292,7 +292,7 @@ FANCY_SPAN_CHARS := Span_Drawing_Components {
 	long_middle    = '│',
 	long_bottom    = '╰',
 	top_runner     = {'╴'},
-	top_pointer    = "┰╶╶╶╶>",
+	top_pointer    = "┰──▶",
 	bottom_runner  = {'─'},
 	bottom_pointer = "┚",
 	gutter         = "║",
@@ -308,7 +308,7 @@ ASCII_SPAN_CHARS := Span_Drawing_Components {
 	long_middle    = '|',
 	long_bottom    = '+',
 	top_runner     = {' ', '-'},
-	top_pointer    = "+ - ->",
+	top_pointer    = "+-->",
 	bottom_runner  = {'-'},
 	bottom_pointer = "┚",
 	gutter         = " |",
@@ -391,17 +391,17 @@ _render_span :: proc(sf: ^common.Source_File, span: common.Span, indent := 0) {
 		}
 
 		w := os.to_writer(os.stderr)
-		span_run := int(span.start.col) - min_indent
-
-		_render_gutter(' ', gutter_width, indent)
-
-		io.write_string(w, _report_colors.span)
-		io.write_rune(w, _span_style.long_top)
-		for i in 0 ..< max(1, span_run) {
-			io.write_rune(w, _span_style.top_runner[i % len(_span_style.top_runner)])
+		{
+			span_run := int(span.start.col) - min_indent
+			_render_gutter(' ', gutter_width, indent)
+			io.write_string(w, _report_colors.span)
+			io.write_rune(w, _span_style.long_top)
+			for i in 0 ..< max(1, span_run) {
+				io.write_rune(w, _span_style.top_runner[i % len(_span_style.top_runner)])
+			}
+			io.write_string(w, _span_style.top_pointer)
+			fmt.eprintln(_report_colors.clear)
 		}
-		io.write_string(w, _span_style.top_pointer)
-		fmt.eprintln(_report_colors.clear)
 
 		for i in 0 ..< l {
 			trimmed: string
@@ -426,14 +426,17 @@ _render_span :: proc(sf: ^common.Source_File, span: common.Span, indent := 0) {
 			)
 		}
 
-		_render_gutter(' ', gutter_width, indent)
-		io.write_string(w, _report_colors.span)
-		io.write_rune(w, _span_style.long_bottom)
-		for i in 0 ..< span_run - 1 {
-			io.write_rune(w, _span_style.bottom_runner[i % len(_span_style.bottom_runner)])
+		{
+			span_run := int(span.end.col) - min_indent
+			_render_gutter(' ', gutter_width, indent)
+			io.write_string(w, _report_colors.span)
+			io.write_rune(w, _span_style.long_bottom)
+			for i in 0 ..< span_run - 1 {
+				io.write_rune(w, _span_style.bottom_runner[i % len(_span_style.bottom_runner)])
+			}
+			io.write_string(w, _span_style.bottom_pointer)
+			fmt.eprintln(_report_colors.clear)
 		}
-		io.write_string(w, _span_style.bottom_pointer)
-		fmt.eprintln(_report_colors.clear)
 	}
 }
 

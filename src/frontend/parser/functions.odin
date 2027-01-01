@@ -22,7 +22,7 @@ _func_def_or_sig :: proc(
 	func_keyword, has_keyword := _match(ps, Keyword.Func)
 	assert(has_keyword)
 
-	func_name, has_name := _match1(ps, Identifier)
+	func_name, has_name := _match_typed(ps, Identifier)
 	when T == ast.Func_Definition {
 		if !has_name {
 			_error_here(ps, "expected function name")

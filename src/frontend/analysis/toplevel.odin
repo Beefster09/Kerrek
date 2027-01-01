@@ -116,7 +116,7 @@ ensure_toplevel_symbol_processed :: proc(
 		}
 
 	case ^resolver.Foreign_Function:
-		err := translate_function_signature(ts, symbol, symbol.defined_in)
+		err := translate_function_signature(ts, symbol, symbol.defined_in, ignore_shadowing = true)
 		if err != .OK {
 			return .Malformed
 		}

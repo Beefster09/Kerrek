@@ -53,10 +53,14 @@ _peek_many :: proc "contextless" (
 _pop :: proc "contextless" (ps: ^Parser_State) -> (lexer.Token, bool) {
 	if 0 <= ps.cur_token && ps.cur_token < len(ps.tokens) {
 		result := ps.tokens[ps.cur_token]
-		ps.cur_token += 1
+		_advance(ps)
 		return result, true
 	}
 	return {}, false
+}
+
+_advance :: proc "contextless" (ps: ^Parser_State, by: int = 1) {
+	ps.cur_token += by
 }
 
 _Typed_Token :: struct(T: typeid) where intrinsics.type_is_variant_of(lexer.Token_Data, T) {
@@ -128,7 +132,7 @@ _match :: proc(ps: ^Parser_State, expected: ..union {
 
 	advance_by := len(expected)
 	results := ps.tokens[ps.cur_token:ps.cur_token + advance_by]
-	ps.cur_token += advance_by
+	_advance(ps, advance_by)
 	return results, true
 }
 
@@ -140,7 +144,7 @@ _match_any :: proc(ps: ^Parser_State, possibilities: ..union {
 	}) -> (lexer.Token, bool) {
 	if #force_inline _would_match_any(ps, ..possibilities) {
 		result := ps.tokens[ps.cur_token]
-		ps.cur_token += 1
+		_advance(ps)
 		return result, true
 	} else {
 		return {}, false
@@ -240,7 +244,7 @@ _just_match :: proc(ps: ^Parser_State, expected: ..union {
 	return false
 }
 
-_match1 :: proc(
+_match_typed :: proc(
 	ps: ^Parser_State,
 	$T: typeid,
 ) -> (
@@ -249,7 +253,7 @@ _match1 :: proc(
 ) where intrinsics.type_is_variant_of(lexer.Token_Data, T) {
 	if tok, exists := _peek(ps); exists {
 		if what, is_type := tok.what.(T); is_type {
-			ps.cur_token += 1
+			_advance(ps)
 			return {tok.span, what}, true
 		}
 	}
@@ -287,7 +291,7 @@ _span_between :: proc(ps: ^Parser_State, bias: enum {
 
 _end_of_statement :: proc(ps: ^Parser_State, _: ..struct{}, required := true) -> bool {
 	if tok, ok := _peek(ps); ok && tok.what == Punctuation.Semicolon {
-		ps.cur_token += 1
+		_advance(ps)
 		return true
 	}
 

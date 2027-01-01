@@ -15,8 +15,8 @@ import "frontend/mir"
 import "frontend/resolver"
 
 
-ENABLE_PROFILE :: #config(PROFILE, false)
-when ODIN_DEBUG || ENABLE_PROFILE {
+ENABLE_PROFILE :: #config(PROFILE, ODIN_DEBUG)
+when ENABLE_PROFILE {
 	spall_ctx: spall.Context
 	@(thread_local)
 	spall_buffer: spall.Buffer
@@ -38,23 +38,9 @@ when ODIN_DEBUG || ENABLE_PROFILE {
 	}
 }
 
-TABLE_CHARS :: table.Decorations {
-	"┌",
-	"┬",
-	"┐",
-	"├",
-	"┼",
-	"┤",
-	"└",
-	"┴",
-	"┘",
-	"│",
-	"─",
-}
-
 
 build :: proc(entry_point: string, backend_id: string = "c") {
-	when ODIN_DEBUG || ENABLE_PROFILE {
+	when ENABLE_PROFILE {
 		spall_ctx = spall.context_create("kerrek.spall")
 		defer spall.context_destroy(&spall_ctx)
 
@@ -175,13 +161,29 @@ build :: proc(entry_point: string, backend_id: string = "c") {
 			backend,
 			table.format(&tbl, "%.1f%%", 100 * time.duration_seconds(backend) / total_seconds),
 		)
-		table.row(&tbl, "TOTAL", total_time, "100%")
+		table.row(&tbl, "-=TOTAL=-", total_time, "100%")
 
 		for r in 1 ..= 6 {
 			table.set_cell_alignment(&tbl, r, 1, .Right)
 			table.set_cell_alignment(&tbl, r, 2, .Right)
 		}
+		table.set_cell_alignment(&tbl, 6, 0, .Center)
 
 		table.write_decorated_table(os.to_writer(os.stderr), &tbl, TABLE_CHARS)
 	}
+}
+
+
+TABLE_CHARS :: table.Decorations {
+	"┌",
+	"┬",
+	"┐",
+	"├",
+	"┼",
+	"┤",
+	"└",
+	"┴",
+	"┘",
+	"│",
+	"─",
 }

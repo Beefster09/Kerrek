@@ -54,28 +54,14 @@ _expr :: proc(ps: ^Parser_State) -> ast.Expression {
 		}
 
 		if _just_match(ps, Keyword.Recover) {
-			on_fail_span: common.Span
-			on_fail: type_of(ast.Recover_Expr{}.on_fail)
-			if _would_match(ps, Punctuation.LCurly) {
-				block := _block(ps)
-				if block == nil {
-					return nil
-				}
-				on_fail = block
-				on_fail_span = block.span
-			} else {
-				alt := _expr(ps)
-				if alt == nil {
-					_error_here(ps, "expected an expression here")
-					return nil
-				}
-				on_fail = alt
-				on_fail_span = ast.span(alt)
+			on_fail := _expr(ps)
+			if on_fail == nil {
+				return nil
 			}
 
 			recovery := new(ast.Recover_Expr)
 			recovery^ = {
-				span    = common.merge_spans(ast.span(expr), on_fail_span),
+				span    = common.merge_spans(ast.span(expr), ast.span(on_fail)),
 				expr    = expr,
 				on_fail = on_fail,
 			}
@@ -99,7 +85,7 @@ _unary_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 		return _expr_atom(ps)
 	}
 
-	ps.cur_token += 1
+	_advance(ps)
 	expr := _unary_expr(ps)
 	if expr == nil {
 		return nil
@@ -135,7 +121,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			_error_at(ps, lparen[0].span, "parenthesized expression was not closed")
 			return nil
 		}
-	} else if ident, ok := _match1(ps, Identifier); ok {
+	} else if ident, ok := _match_typed(ps, Identifier); ok {
 		name_expr := new(ast.Name_Expr)
 		name_expr^ = {
 			span = ident.span,
@@ -165,7 +151,11 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 	} else if _would_match(ps, Punctuation.LCurly) {
 		atom = _aggregate_expr(ps)
 	} else if _would_match(ps, Punctuation.LDSquare) {
-		atom = _block(ps)
+		block_expr := _block(ps)
+		if block_expr == nil {
+			return nil
+		}
+		atom = block_expr
 	} else {
 		atom = _literal_expr(ps)
 	}
@@ -178,7 +168,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 		tok, ok := _peek(ps)
 		switch tok.what {
 		case Punctuation.Dot:
-			ps.cur_token += 1
+			_advance(ps)
 			field_name, ok := _name(ps)
 			if !ok {
 				return nil
@@ -192,7 +182,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			atom = field_expr
 
 		case Punctuation.Caret:
-			ps.cur_token += 1
+			_advance(ps)
 			deref_expr := new(ast.Dereference_Expr)
 			deref_expr^ = {
 				span = common.merge_spans(ast.span(atom), tok.span),
@@ -215,7 +205,7 @@ _expr_atom :: proc(ps: ^Parser_State) -> ast.Expression {
 			atom = callish_expr
 
 		case Punctuation.LSquare:
-			ps.cur_token += 1
+			_advance(ps)
 
 			args := make([dynamic]ast.Index_Argument)
 			for !_would_match(ps, Punctuation.RSquare) {
@@ -484,7 +474,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 
 	#partial switch value in tok.what {
 	case Numeric:
-		ps.cur_token += 1
+		_advance(ps)
 		unit := _compound_unit(ps)
 		literal := new(ast.Scalar_Literal_Expr)
 		literal^ = {
@@ -498,7 +488,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 		return literal
 
 	case String:
-		ps.cur_token += 1
+		_advance(ps)
 		literal := new(ast.Simple_Literal_Expr)
 		literal^ = {
 			span  = tok.span,
@@ -507,7 +497,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 		return literal
 
 	case Rune:
-		ps.cur_token += 1
+		_advance(ps)
 		literal := new(ast.Simple_Literal_Expr)
 		literal^ = {
 			span  = tok.span,
@@ -518,7 +508,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 	case Keyword:
 		#partial switch value {
 		case .True:
-			ps.cur_token += 1
+			_advance(ps)
 			literal := new(ast.Simple_Literal_Expr)
 			literal^ = {
 				span  = tok.span,
@@ -526,7 +516,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 			}
 			return literal
 		case .False:
-			ps.cur_token += 1
+			_advance(ps)
 			literal := new(ast.Simple_Literal_Expr)
 			literal^ = {
 				span  = tok.span,
@@ -534,7 +524,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 			}
 			return literal
 		case .Nil:
-			ps.cur_token += 1
+			_advance(ps)
 			literal := new(ast.Simple_Literal_Expr)
 			literal^ = {
 				span  = tok.span,
@@ -542,7 +532,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 			}
 			return literal
 		case .Zero:
-			ps.cur_token += 1
+			_advance(ps)
 			if lparen, lp_ok := _match(ps, Punctuation.LParen); lp_ok {
 				type := _type_expr(ps)
 				if type == nil {
@@ -568,7 +558,7 @@ _literal_expr :: proc(ps: ^Parser_State) -> ast.Expression {
 				return literal
 			}
 		case .Placeholder:
-			ps.cur_token += 1
+			_advance(ps)
 			placeholder := new(ast.Placeholder_Expr)
 			placeholder.span = tok.span
 			return placeholder
@@ -603,7 +593,7 @@ _binop_expr :: proc(
 			return result
 		}
 
-		ps.cur_token += 1
+		_advance(ps)
 		rhs := _unary_expr(ps)
 		if rhs == nil {
 			_error_here(ps, "expected a sub-expression here")

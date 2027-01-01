@@ -20,6 +20,7 @@ translate_function_signature :: proc(
 	ts: ^Translation_State,
 	symbol: ^$FN,
 	scope: resolver.Scope,
+	ignore_shadowing := false,
 ) -> (
 	err: Func_Translation_Error,
 ) where FN == resolver.Function ||
@@ -102,7 +103,12 @@ translate_function_signature :: proc(
 		}
 
 		append(&params, param)
-		resolver.define_local(params_scope, ast_param.name, param, warn_shadowing = {.Builtins})
+		resolver.define_local(
+			params_scope,
+			ast_param.name,
+			param,
+			warn_shadowing = {} if ignore_shadowing else {.Builtins},
+		)
 	}
 
 	return_value: ^hir.Func_Return

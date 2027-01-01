@@ -12,7 +12,7 @@ _name :: proc {
 }
 
 _name_here :: proc(ps: ^Parser_State) -> (ast.Name, bool) {
-	if tok, ok := _match1(ps, Identifier); ok {
+	if tok, ok := _match_typed(ps, Identifier); ok {
 		return {tok.span, tok.what}, true
 	}
 
@@ -36,7 +36,7 @@ _name_from_untyped_token :: proc(from: lexer.Token) -> (ast.Name, bool) #optiona
 _qualname :: proc(ps: ^Parser_State, required := false) -> (ast.Qualified_Name, bool) {
 	path := make([dynamic]ast.Name)
 
-	if q, ok := _match1(ps, Identifier); ok {
+	if q, ok := _match_typed(ps, Identifier); ok {
 		append(&path, _name(q))
 
 		for m in _match(ps, Punctuation.Dot, M.Identifier) {

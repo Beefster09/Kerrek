@@ -21,7 +21,7 @@ _const_or_var :: proc(
 		return nil
 	}
 
-	name_tok, ok := _match1(ps, Identifier)
+	name_tok, ok := _match_typed(ps, Identifier)
 	if !ok {
 		_error_here(ps, "expected variable name here")
 		return nil
@@ -167,9 +167,9 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 	path := make([dynamic]ast.Import_Path_Element)
 	for skip_slash || _just_match(ps, Punctuation.Slash) {
 		skip_slash = false
-		if ident, ok := _match1(ps, Identifier); ok {
+		if ident, ok := _match_typed(ps, Identifier); ok {
 			append(&path, {span = ident.span, pkg = ident.what})
-		} else if str, ok := _match1(ps, String); ok {
+		} else if str, ok := _match_typed(ps, String); ok {
 			if str.what.is_multiline {
 				diagnostics.emit(
 					.Malformed_Import,
@@ -234,7 +234,7 @@ _import :: proc(ps: ^Parser_State) -> ^ast.Import {
 	if _just_match(ps, Keyword.Using) {
 		usings := make([dynamic]ast.Name)
 		for {
-			if ident, ok := _match1(ps, Identifier); ok {
+			if ident, ok := _match_typed(ps, Identifier); ok {
 				append(&usings, _name(ident))
 			} else {
 				_error_here(ps, "expected an identifier here")
@@ -294,7 +294,7 @@ _unit_definition :: proc(ps: ^Parser_State) -> ast.Top_Level_Declaration {
 				_error_before_here(ps, "unit declaration was not closed")
 				return nil
 			}
-			ps.cur_token += 1
+			_advance(ps)
 
 			decl := new(ast.Unit_Decl)
 			decl^ = {
@@ -358,7 +358,7 @@ _unit_conversion :: proc(ps: ^Parser_State) -> ^ast.Unit_Conversion_Def {
 
 	if _just_match(ps, Punctuation.Star) {
 		has_multiplier = true
-		if num, ok := _match1(ps, Numeric); ok {
+		if num, ok := _match_typed(ps, Numeric); ok {
 			multiplier = num.what.value
 			end_span = num.span
 		} else if qualname, ok := _qualname(ps); ok {
@@ -372,7 +372,7 @@ _unit_conversion :: proc(ps: ^Parser_State) -> ^ast.Unit_Conversion_Def {
 
 	if _just_match(ps, Punctuation.Slash) {
 		has_divisor = true
-		if num, ok := _match1(ps, Numeric); ok {
+		if num, ok := _match_typed(ps, Numeric); ok {
 			divisor = num.what.value
 			end_span = num.span
 		} else if qualname, ok := _qualname(ps); ok {
